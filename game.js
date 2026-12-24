@@ -48,6 +48,7 @@
     time: 0,
     lastTimestamp: 0,
     running: false,
+    lost: false,
     particles: [],
     conduits: [],
   };
@@ -333,6 +334,98 @@
         ctx.font = "500 12px 'Segoe UI', system-ui, sans-serif";
         ctx.fillText(current.hint, CONFIG.WIDTH / 2, by + 62);
       }
+      ctx.restore();
+    },
+  };
+
+  // --------------------------------------------------------------------------
+  // 4d. Shadow Hazard System (Phase 12 - 3s delayed player echo)
+  // --------------------------------------------------------------------------
+  const ShadowHazard = {
+    DELAY: 3.0, // Exactly 3 seconds
+    history: [], // [{ t, x, y, facing }]
+    x: 0,
+    y: 0,
+    facing: 1,
+    active: false,
+
+    reset() {
+      this.history = [];
+      this.active = false;
+      this.x = Player.x;
+      this.y = Player.y;
+      this.facing = Player.facing;
+    },
+
+    update(time) {
+      const level = getActiveLevel();
+      if (level.tutorial) {
+        this.active = false;
+        return;
+      }
+
+      // Record current player position with timestamp
+      this.history.push({ t: time, x: Player.x, y: Player.y, facing: Player.facing });
+
+      // Find the sample from exactly 3 seconds ago
+      const targetTime = time - this.DELAY;
+      while (this.history.length > 1 && this.history[1].t <= targetTime) {
+        this.history.shift();
+      }
+
+      if (this.history.length > 0 && this.history[0].t <= targetTime) {
+        const sample = this.history[0];
+        this.x = sample.x;
+        this.y = sample.y;
+        this.facing = sample.facing;
+        this.active = true;
+
+        // Collision check with player
+        const hit =
+          Player.x < this.x + Player.w - 6 &&
+          Player.x + Player.w - 6 > this.x &&
+          Player.y < this.y + Player.h - 6 &&
+          Player.y + Player.h - 6 > this.y;
+
+        if (hit) {
+          State.lost = true;
+        }
+      }
+    },
+
+    draw(ctx, time) {
+      if (!this.active) return;
+      const pulse = 0.5 + 0.5 * Math.sin(time * 8);
+
+      ctx.save();
+      ctx.translate(this.x + Player.w / 2, this.y);
+      ctx.scale(this.facing, 1);
+
+      // Dark glowing purple aura
+      ctx.shadowColor = "#9d4edd";
+      ctx.shadowBlur = 24 + pulse * 8;
+      ctx.fillStyle = "rgba(28, 8, 48, 0.92)";
+
+      // Shadow body silhouette
+      ctx.beginPath();
+      ctx.roundRect(-12, 16, 24, 30, 4);
+      ctx.fill();
+
+      // Shadow head
+      ctx.beginPath();
+      ctx.roundRect(-10, 0, 20, 16, 5);
+      ctx.fill();
+
+      // Glowing purple eyes
+      ctx.shadowBlur = 12;
+      ctx.fillStyle = "#e0aaff";
+      ctx.fillRect(1, 5, 7, 3);
+
+      // Outline glow
+      ctx.strokeStyle = "#b5179e";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(-12, 16, 24, 30);
+
       ctx.restore();
     },
   };
@@ -1288,6 +1381,27 @@
       // Draw custom futuristic player character
       Player.draw(ctx);
 
+      // Draw trailing shadow hazard (Level 2+)
+      ShadowHazard.draw(ctx, time);
+
+      // Lose state banner
+      if (State.lost) {
+        ctx.save();
+        ctx.fillStyle = "rgba(8, 4, 18, 0.72)";
+        ctx.fillRect(0, 0, CONFIG.WIDTH, CONFIG.HEIGHT);
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#e0aaff";
+        ctx.shadowColor = "#9d4edd";
+        ctx.shadowBlur = 18;
+        ctx.font = "800 32px 'Segoe UI', system-ui, sans-serif";
+        ctx.fillText("CAUGHT BY SHADOW", CONFIG.WIDTH / 2, CONFIG.HEIGHT / 2 - 14);
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = "#eaf4ff";
+        ctx.font = "500 16px 'Segoe UI', system-ui, sans-serif";
+        ctx.fillText("Press [R] to Retry", CONFIG.WIDTH / 2, CONFIG.HEIGHT / 2 + 24);
+        ctx.restore();
+      }
+
       // Interactive tutorial guidance (Level 1)
       Tutorial.draw(ctx, time);
 
@@ -1524,9 +1638,11 @@
 
     startGame(level = 1) {
       State.currentLevel = level;
+      State.lost = false;
       Player.reset();
       BeamSystem.loadLevel();
       Tutorial.reset();
+      ShadowHazard.reset();
       this.setMode("playing");
     },
 
@@ -1534,14 +1650,20 @@
       State.time += dt;
 
       if (State.mode === "playing") {
-        Player.update(dt, getActiveLevel().platforms);
-        BeamSystem.update(dt);
-        Tutorial.update(dt);
         if (Input.isDown("KeyR")) {
+          State.lost = false;
           Player.reset();
           BeamSystem.loadLevel();
           Tutorial.reset();
+          ShadowHazard.reset();
+          return;
         }
+        if (State.lost) return;
+
+        Player.update(dt, getActiveLevel().platforms);
+        BeamSystem.update(dt);
+        Tutorial.update(dt);
+        ShadowHazard.update(State.time);
         if (BeamSystem.allCharged && State.currentLevel === 1 && Input.wasPressed("Enter")) {
           this.startGame(2);
         }
