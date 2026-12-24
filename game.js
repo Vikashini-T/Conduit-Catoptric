@@ -265,6 +265,15 @@
       return t > 6 ? t : null;
     },
 
+    // Reflect normalized incident vector (dx, dy) across surface normal (nx, ny)
+    reflectVector(dx, dy, nx, ny) {
+      const dot = dx * nx + dy * ny;
+      return {
+        dx: dx - 2 * dot * nx,
+        dy: dy - 2 * dot * ny,
+      };
+    },
+
     update(dt) {
       const level = getActiveLevel();
       const px = Player.x + Player.w / 2;
@@ -290,7 +299,7 @@
         if (Input.isDown("KeyE")) ref.angle += rotSpeed * dt;
       }
 
-      // Trace sunbeam from skylight through reflectors to solar receiver
+      // Trace sunbeam from fixed skylight source using vector reflection math
       this.beams = [];
       this.relayCharged = false;
 
@@ -299,7 +308,12 @@
       const src = level.sunSource;
       const firstRef = this.reflectors[0];
 
-      // Incoming sunlight beam hits the first reflector
+      // Normalized incoming sunlight direction vector
+      const inLen = Math.hypot(firstRef.x - src.x, firstRef.y - src.y) || 1;
+      let dirX = (firstRef.x - src.x) / inLen;
+      let dirY = (firstRef.y - src.y) / inLen;
+
+      // Incoming sunlight ray hits the first reflector
       this.beams.push({
         x1: src.x,
         y1: src.y,
@@ -310,20 +324,25 @@
 
       let curX = firstRef.x;
       let curY = firstRef.y;
-      let curAngle = firstRef.angle;
+      let curRef = firstRef;
       const visited = new Set([0]);
       const relay = level.relay;
       const relayR = relay.r || 22;
 
       for (let bounce = 0; bounce < 4; bounce += 1) {
-        const dx = Math.cos(curAngle);
-        const dy = Math.sin(curAngle);
+        // Compute reflected ray direction: r = d - 2(d · n)n
+        const nx = Math.cos(curRef.angle);
+        const ny = Math.sin(curRef.angle);
+        const reflected = this.reflectVector(dirX, dirY, nx, ny);
+        dirX = reflected.dx;
+        dirY = reflected.dy;
+
         let bestT = 1200;
         let hitType = "wall";
         let hitIndex = -1;
 
-        // Check solar receiver hit
-        const tRelay = this.rayCircleHit(curX, curY, dx, dy, relay.x, relay.y, relayR + 8);
+        // Check solar receiver intersection
+        const tRelay = this.rayCircleHit(curX, curY, dirX, dirY, relay.x, relay.y, relayR + 8);
         if (tRelay !== null && tRelay < bestT) {
           bestT = tRelay;
           hitType = "relay";
@@ -333,7 +352,7 @@
         for (let i = 0; i < this.reflectors.length; i += 1) {
           if (visited.has(i)) continue;
           const r = this.reflectors[i];
-          const tRef = this.rayCircleHit(curX, curY, dx, dy, r.x, r.y, r.radius);
+          const tRef = this.rayCircleHit(curX, curY, dirX, dirY, r.x, r.y, r.radius);
           if (tRef !== null && tRef < bestT) {
             bestT = tRef;
             hitType = "reflector";
@@ -341,8 +360,8 @@
           }
         }
 
-        const endX = curX + dx * bestT;
-        const endY = curY + dy * bestT;
+        const endX = curX + dirX * bestT;
+        const endY = curY + dirY * bestT;
 
         this.beams.push({
           x1: curX,
@@ -358,9 +377,9 @@
         }
         if (hitType === "reflector" && hitIndex >= 0) {
           visited.add(hitIndex);
-          curX = this.reflectors[hitIndex].x;
-          curY = this.reflectors[hitIndex].y;
-          curAngle = this.reflectors[hitIndex].angle;
+          curRef = this.reflectors[hitIndex];
+          curX = curRef.x;
+          curY = curRef.y;
         } else {
           break;
         }
@@ -368,7 +387,21 @@
     },
 
     draw(ctx, time) {
+      const level = getActiveLevel();
       const pulse = 0.5 + 0.5 * Math.sin(time * 5);
+
+      // Draw fixed sunlight source aperture
+      if (level.sunSource) {
+        const s = level.sunSource;
+        ctx.save();
+        ctx.fillStyle = "#ffe082";
+        ctx.shadowColor = "#ffe082";
+        ctx.shadowBlur = 24;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y + 4, 16 + pulse * 3, 0, Math.PI);
+        ctx.fill();
+        ctx.restore();
+      }
 
       // Draw light beams
       ctx.save();
@@ -979,13 +1012,19 @@
       ctx.arc(level.relay.x, level.relay.y, 16 + pulse * 3, 0, Math.PI * 2);
       ctx.fill();
 
-      // Ring indicator when energized
+      // Ring & status label when energized
       if (BeamSystem.relayCharged) {
         ctx.strokeStyle = "#ffffff";
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.arc(level.relay.x, level.relay.y, 26 + pulse * 5, 0, Math.PI * 2);
         ctx.stroke();
+
+        ctx.shadowBlur = 10;
+        ctx.fillStyle = "#00ffaa";
+        ctx.font = "700 12px 'Segoe UI', system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("RELAY ALIGNED", level.relay.x, level.relay.y - 34);
       }
 
       // Draw custom futuristic player character
