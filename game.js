@@ -91,7 +91,12 @@
     1: {
       name: "RELAY GATE",
       spawn: { x: 80, y: 472 },
-      relay: { x: 880, y: 215 },
+      relay: { x: 880, y: 215, r: 22 },
+      sunSource: { x: 180, y: 0 },
+      reflectors: [
+        { x: 260, y: 392, angle: 0.35, radius: 28 },
+        { x: 645, y: 272, angle: -0.25, radius: 28 },
+      ],
       platforms: [
         // Ground platforms with trench gap
         { x: 0, y: 520, w: 380, h: 80, type: "ground" },
@@ -127,7 +132,12 @@
     2: {
       name: "TWIN CONDUIT",
       spawn: { x: 75, y: 472 },
-      relay: { x: 500, y: 155 },
+      relay: { x: 500, y: 155, r: 22 },
+      sunSource: { x: 140, y: 0 },
+      reflectors: [
+        { x: 170, y: 387, angle: 0.25, radius: 28 },
+        { x: 830, y: 387, angle: -2.4, radius: 28 },
+      ],
       platforms: [
         // Ground platforms with two trench gaps
         { x: 0, y: 520, w: 230, h: 80, type: "ground" },
@@ -170,6 +180,269 @@
   function getActiveLevel() {
     return LEVEL_DATA[State.currentLevel] || LEVEL_DATA[1];
   }
+
+  // --------------------------------------------------------------------------
+  // 4b. Catoptric Reflector & Sunbeam System (Phase 6)
+  // --------------------------------------------------------------------------
+  const BeamSystem = {
+    reflectors: [],
+    activeIndex: -1,
+    draggingIndex: -1,
+    hoveredIndex: -1,
+    relayCharged: false,
+    beams: [], // [{ x1, y1, x2, y2, color }]
+
+    loadLevel() {
+      const level = getActiveLevel();
+      this.reflectors = (level.reflectors || []).map((r) => ({
+        x: r.x,
+        y: r.y,
+        angle: r.angle,
+        radius: r.radius || 28,
+      }));
+      this.activeIndex = -1;
+      this.draggingIndex = -1;
+      this.relayCharged = false;
+      this.beams = [];
+    },
+
+    initPointer() {
+      const canvas = Renderer.canvas;
+      if (!canvas) return;
+
+      const getPos = (e) => {
+        const rect = canvas.getBoundingClientRect();
+        return {
+          x: ((e.clientX - rect.left) / rect.width) * CONFIG.WIDTH,
+          y: ((e.clientY - rect.top) / rect.height) * CONFIG.HEIGHT,
+        };
+      };
+
+      canvas.addEventListener("pointerdown", (e) => {
+        if (State.mode !== "playing") return;
+        const pos = getPos(e);
+        for (let i = 0; i < this.reflectors.length; i += 1) {
+          const ref = this.reflectors[i];
+          if (Math.hypot(pos.x - ref.x, pos.y - ref.y) <= ref.radius + 18) {
+            this.draggingIndex = i;
+            ref.angle = Math.atan2(pos.y - ref.y, pos.x - ref.x);
+            break;
+          }
+        }
+      });
+
+      window.addEventListener("pointermove", (e) => {
+        if (State.mode !== "playing") return;
+        const pos = getPos(e);
+        this.hoveredIndex = -1;
+        for (let i = 0; i < this.reflectors.length; i += 1) {
+          const ref = this.reflectors[i];
+          if (Math.hypot(pos.x - ref.x, pos.y - ref.y) <= ref.radius + 18) {
+            this.hoveredIndex = i;
+            break;
+          }
+        }
+        if (this.draggingIndex >= 0) {
+          const ref = this.reflectors[this.draggingIndex];
+          ref.angle = Math.atan2(pos.y - ref.y, pos.x - ref.x);
+        }
+      });
+
+      window.addEventListener("pointerup", () => {
+        this.draggingIndex = -1;
+      });
+    },
+
+    rayCircleHit(ox, oy, dx, dy, cx, cy, r) {
+      const fx = ox - cx;
+      const fy = oy - cy;
+      const b = 2 * (fx * dx + fy * dy);
+      const c = fx * fx + fy * fy - r * r;
+      let disc = b * b - 4 * c;
+      if (disc < 0) return null;
+      disc = Math.sqrt(disc);
+      const t = (-b - disc) / 2;
+      return t > 6 ? t : null;
+    },
+
+    update(dt) {
+      const level = getActiveLevel();
+      const px = Player.x + Player.w / 2;
+      const py = Player.y + Player.h / 2;
+
+      // Find nearest reflector within player interaction range
+      this.activeIndex = -1;
+      let bestDist = 78;
+      for (let i = 0; i < this.reflectors.length; i += 1) {
+        const ref = this.reflectors[i];
+        const d = Math.hypot(px - ref.x, py - ref.y);
+        if (d < bestDist) {
+          bestDist = d;
+          this.activeIndex = i;
+        }
+      }
+
+      // Keyboard rotation (Q = counter-clockwise, E = clockwise)
+      if (this.activeIndex >= 0) {
+        const ref = this.reflectors[this.activeIndex];
+        const rotSpeed = 1.9;
+        if (Input.isDown("KeyQ")) ref.angle -= rotSpeed * dt;
+        if (Input.isDown("KeyE")) ref.angle += rotSpeed * dt;
+      }
+
+      // Trace sunbeam from skylight through reflectors to solar receiver
+      this.beams = [];
+      this.relayCharged = false;
+
+      if (!level.sunSource || this.reflectors.length === 0) return;
+
+      const src = level.sunSource;
+      const firstRef = this.reflectors[0];
+
+      // Incoming sunlight beam hits the first reflector
+      this.beams.push({
+        x1: src.x,
+        y1: src.y,
+        x2: firstRef.x,
+        y2: firstRef.y,
+        color: "#ffe082",
+      });
+
+      let curX = firstRef.x;
+      let curY = firstRef.y;
+      let curAngle = firstRef.angle;
+      const visited = new Set([0]);
+      const relay = level.relay;
+      const relayR = relay.r || 22;
+
+      for (let bounce = 0; bounce < 4; bounce += 1) {
+        const dx = Math.cos(curAngle);
+        const dy = Math.sin(curAngle);
+        let bestT = 1200;
+        let hitType = "wall";
+        let hitIndex = -1;
+
+        // Check solar receiver hit
+        const tRelay = this.rayCircleHit(curX, curY, dx, dy, relay.x, relay.y, relayR + 8);
+        if (tRelay !== null && tRelay < bestT) {
+          bestT = tRelay;
+          hitType = "relay";
+        }
+
+        // Check other reflectors
+        for (let i = 0; i < this.reflectors.length; i += 1) {
+          if (visited.has(i)) continue;
+          const r = this.reflectors[i];
+          const tRef = this.rayCircleHit(curX, curY, dx, dy, r.x, r.y, r.radius);
+          if (tRef !== null && tRef < bestT) {
+            bestT = tRef;
+            hitType = "reflector";
+            hitIndex = i;
+          }
+        }
+
+        const endX = curX + dx * bestT;
+        const endY = curY + dy * bestT;
+
+        this.beams.push({
+          x1: curX,
+          y1: curY,
+          x2: endX,
+          y2: endY,
+          color: hitType === "relay" ? "#00ffaa" : "#00e5ff",
+        });
+
+        if (hitType === "relay") {
+          this.relayCharged = true;
+          break;
+        }
+        if (hitType === "reflector" && hitIndex >= 0) {
+          visited.add(hitIndex);
+          curX = this.reflectors[hitIndex].x;
+          curY = this.reflectors[hitIndex].y;
+          curAngle = this.reflectors[hitIndex].angle;
+        } else {
+          break;
+        }
+      }
+    },
+
+    draw(ctx, time) {
+      const pulse = 0.5 + 0.5 * Math.sin(time * 5);
+
+      // Draw light beams
+      ctx.save();
+      ctx.lineCap = "round";
+      for (const beam of this.beams) {
+        // Outer glow
+        ctx.strokeStyle = beam.color;
+        ctx.shadowColor = beam.color;
+        ctx.shadowBlur = 22;
+        ctx.lineWidth = 7 + pulse * 2;
+        ctx.globalAlpha = 0.38;
+        ctx.beginPath();
+        ctx.moveTo(beam.x1, beam.y1);
+        ctx.lineTo(beam.x2, beam.y2);
+        ctx.stroke();
+
+        // Bright core
+        ctx.globalAlpha = 0.95;
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = "#ffffff";
+        ctx.beginPath();
+        ctx.moveTo(beam.x1, beam.y1);
+        ctx.lineTo(beam.x2, beam.y2);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Draw parabolic reflector assemblies
+      for (let i = 0; i < this.reflectors.length; i += 1) {
+        const ref = this.reflectors[i];
+        const isHighlighted = i === this.activeIndex || i === this.hoveredIndex || i === this.draggingIndex;
+
+        ctx.save();
+        ctx.translate(ref.x, ref.y);
+
+        // Pedestal base
+        ctx.fillStyle = "#10203d";
+        ctx.fillRect(-6, 4, 12, 24);
+        ctx.fillRect(-16, 22, 32, 6);
+
+        // Rotatable parabolic dish
+        ctx.rotate(ref.angle);
+        ctx.strokeStyle = isHighlighted ? "#ffffff" : CONFIG.COLORS.cyan;
+        ctx.shadowColor = CONFIG.COLORS.cyan;
+        ctx.shadowBlur = isHighlighted ? 20 : 12;
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.arc(0, 0, 22, Math.PI * 0.62, Math.PI * 1.38);
+        ctx.stroke();
+
+        // Forward aiming emitter node
+        ctx.fillStyle = "#ffe082";
+        ctx.shadowColor = "#ffe082";
+        ctx.shadowBlur = 12;
+        ctx.beginPath();
+        ctx.arc(6, 0, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+
+        // Helpful interaction label when near/hovering
+        if (isHighlighted) {
+          ctx.save();
+          ctx.font = "600 11px 'Segoe UI', system-ui, sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillStyle = "#eafaff";
+          ctx.shadowColor = "#000000";
+          ctx.shadowBlur = 6;
+          ctx.fillText("Q / E or DRAG", ref.x, ref.y - 34);
+          ctx.restore();
+        }
+      }
+    },
+  };
 
   const Player = {
     x: 80,
@@ -693,14 +966,27 @@
 
       this.drawEnvironment(level, time);
 
-      // Solar relay beacon
+      // Draw sunbeams & parabolic reflectors
+      BeamSystem.draw(ctx, time);
+
+      // Solar relay beacon (turns bright cyan-green when energized by sunbeam)
+      const relayColor = BeamSystem.relayCharged ? "#00ffaa" : COLORS.purple;
       ctx.save();
-      ctx.fillStyle = COLORS.purple;
-      ctx.shadowColor = COLORS.purple;
-      ctx.shadowBlur = 24;
+      ctx.fillStyle = relayColor;
+      ctx.shadowColor = relayColor;
+      ctx.shadowBlur = BeamSystem.relayCharged ? 34 : 24;
       ctx.beginPath();
       ctx.arc(level.relay.x, level.relay.y, 16 + pulse * 3, 0, Math.PI * 2);
       ctx.fill();
+
+      // Ring indicator when energized
+      if (BeamSystem.relayCharged) {
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(level.relay.x, level.relay.y, 26 + pulse * 5, 0, Math.PI * 2);
+        ctx.stroke();
+      }
 
       // Draw custom futuristic player character
       Player.draw(ctx);
@@ -922,6 +1208,7 @@
     init() {
       Renderer.init("game-canvas");
       Input.init();
+      BeamSystem.initPointer();
       initBackgroundEffects();
       UI.init();
 
@@ -938,6 +1225,7 @@
     startGame(level = 1) {
       State.currentLevel = level;
       Player.reset();
+      BeamSystem.loadLevel();
       this.setMode("playing");
     },
 
@@ -946,8 +1234,10 @@
 
       if (State.mode === "playing") {
         Player.update(dt, getActiveLevel().platforms);
+        BeamSystem.update(dt);
         if (Input.isDown("KeyR")) {
           Player.reset();
+          BeamSystem.loadLevel();
         }
       }
 
