@@ -517,4 +517,56 @@ body {
   background: rgba(5, 11, 26, 0.72);
   border: 1px solid rgba(0, 229, 255, 0.22);
   border-radius: 999px;
+  text-align: center;
+}
+
+/* ==========================================================================
+   Responsive Desktop Polish (Phase 19)
+   ========================================================================== */
+
+@media (max-width: 900px) {
+  body {
+    padding: 8px;
+  }
+
+  #game-stage {
+    width: min(100%, calc((100dvh - 16px) * 1000 / 600), 1000px);
+  }
+
+  .hud-pill {
+    padding: 4px 8px;
+    font-size: 0.62rem;
+  }
+
+  .btn-small {
+    padding: 5px 10px;
+    font-size: 0.64rem;
+  }
+
+  .hud-controls {
+    font-size: 0.6rem;
+    padding: 3px 10px;
+  }
+
+  .panel {
+    padding: 20px 22px;
+  }
+
+  .instructions-grid {
+    gap: 8px;
+  }
+}
+
+.btn::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(120deg, transparent 30%, rgba(0, 229, 255, 0.14) 50%, transparent 70%);
+  transform: translateX(-120%);
+  transition: transform 0.45s ease;
+  pointer-events: none;
+}
+
+.btn:hover::after {
+  transform: translateX(120%);
 }
