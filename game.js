@@ -50,6 +50,7 @@
     running: false,
     lost: false,
     loseReason: "",
+    timeLeft: null,
     particles: [],
     conduits: [],
   };
@@ -133,12 +134,18 @@
       ],
     },
     2: {
-      name: "TWIN CONDUIT",
+      name: "DUAL-TARGET CHALLENGE",
+      timeLimit: 75,
       spawn: { x: 75, y: 472 },
       relay: { x: 500, y: 155, r: 22 },
+      receivers: [
+        { x: 245, y: 290, r: 22 },
+        { x: 755, y: 290, r: 22 },
+      ],
       sunSource: { x: 140, y: 0 },
       reflectors: [
         { x: 170, y: 387, angle: 0.25, radius: 28 },
+        { x: 500, y: 230, angle: 0.65, radius: 28 },
         { x: 830, y: 387, angle: -2.4, radius: 28 },
       ],
       surges: [
@@ -596,17 +603,18 @@
         angle: r.angle,
         radius: r.radius || 28,
       }));
-      this.receivers = [
-        {
-          x: level.relay.x,
-          y: level.relay.y,
-          r: level.relay.r || 22,
-          charge: 0,
-          hit: false,
-          charged: false,
-          pulseAnim: 0,
-        },
-      ];
+      const recList = level.receivers && level.receivers.length > 0
+        ? level.receivers
+        : [level.relay];
+      this.receivers = recList.map((r) => ({
+        x: r.x,
+        y: r.y,
+        r: r.r || 22,
+        charge: 0,
+        hit: false,
+        charged: false,
+        pulseAnim: 0,
+      }));
       this.activeIndex = -1;
       this.selectedIndex = -1;
       this.draggingIndex = -1;
@@ -776,11 +784,15 @@
         let hitType = "wall";
         let hitIndex = -1;
 
-        // Check solar receiver intersection
-        const tRelay = this.rayCircleHit(curX, curY, dirX, dirY, relay.x, relay.y, relayR + 8);
-        if (tRelay !== null && tRelay < bestT) {
-          bestT = tRelay;
-          hitType = "relay";
+        // Check all solar receiver intersections
+        for (let i = 0; i < this.receivers.length; i += 1) {
+          const rec = this.receivers[i];
+          const tRelay = this.rayCircleHit(curX, curY, dirX, dirY, rec.x, rec.y, rec.r + 8);
+          if (tRelay !== null && tRelay < bestT) {
+            bestT = tRelay;
+            hitType = "relay";
+            hitIndex = i;
+          }
         }
 
         // Check other reflectors
@@ -808,7 +820,7 @@
 
         if (hitType === "relay") {
           this.relayCharged = true;
-          if (this.receivers[0]) this.receivers[0].hit = true;
+          if (this.receivers[hitIndex]) this.receivers[hitIndex].hit = true;
           break;
         }
         if (hitType === "reflector" && hitIndex >= 0) {
@@ -1544,6 +1556,38 @@
         ctx.restore();
       }
 
+      // Level 2 countdown timer & receiver progress HUD
+      if (State.timeLeft !== null) {
+        ctx.save();
+        ctx.textAlign = "center";
+        ctx.font = "700 15px 'Segoe UI', system-ui, sans-serif";
+        ctx.fillStyle = State.timeLeft < 15 ? "#ff5252" : "#00e5ff";
+        ctx.shadowColor = "#000000";
+        ctx.shadowBlur = 8;
+        const done = BeamSystem.receivers.filter((r) => r.charged).length;
+        ctx.fillText(
+          `TIME: ${Math.ceil(State.timeLeft)}s   •   RECEIVERS: ${done} / ${BeamSystem.receivers.length}`,
+          CONFIG.WIDTH / 2,
+          36
+        );
+        ctx.restore();
+      }
+
+      // Level 2 complete banner
+      if (BeamSystem.allCharged && State.currentLevel === 2) {
+        ctx.save();
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#00ffaa";
+        ctx.shadowColor = "#000000";
+        ctx.shadowBlur = 10;
+        ctx.font = "800 24px 'Segoe UI', system-ui, sans-serif";
+        ctx.fillText("LEVEL 2 COMPLETE!", CONFIG.WIDTH / 2, 110);
+        ctx.fillStyle = "#eaf4ff";
+        ctx.font = "500 14px 'Segoe UI', system-ui, sans-serif";
+        ctx.fillText("Press [ENTER] to Return to Menu", CONFIG.WIDTH / 2, 136);
+        ctx.restore();
+      }
+
       // Interactive tutorial guidance (Level 1)
       Tutorial.draw(ctx, time);
 
@@ -1782,6 +1826,7 @@
       State.currentLevel = level;
       State.lost = false;
       State.loseReason = "";
+      State.timeLeft = getActiveLevel().timeLimit || null;
       Player.reset();
       BeamSystem.loadLevel();
       Tutorial.reset();
@@ -1797,6 +1842,7 @@
         if (Input.isDown("KeyR")) {
           State.lost = false;
           State.loseReason = "";
+          State.timeLeft = getActiveLevel().timeLimit || null;
           Player.reset();
           BeamSystem.loadLevel();
           Tutorial.reset();
@@ -1806,6 +1852,15 @@
         }
         if (State.lost) return;
 
+        if (State.timeLeft !== null && !BeamSystem.allCharged) {
+          State.timeLeft = Math.max(0, State.timeLeft - dt);
+          if (State.timeLeft === 0) {
+            State.lost = true;
+            State.loseReason = "TIME EXPIRED";
+            return;
+          }
+        }
+
         Player.update(dt, getActiveLevel().platforms);
         BeamSystem.update(dt);
         Tutorial.update(dt);
@@ -1813,6 +1868,8 @@
         VoltageSurges.update(dt);
         if (BeamSystem.allCharged && State.currentLevel === 1 && Input.wasPressed("Enter")) {
           this.startGame(2);
+        } else if (BeamSystem.allCharged && State.currentLevel === 2 && Input.wasPressed("Enter")) {
+          this.setMode("menu");
         }
       }
 
