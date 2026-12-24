@@ -102,44 +102,32 @@
   // --------------------------------------------------------------------------
   const LEVEL_DATA = {
     1: {
-      name: "RELAY GATE",
-      spawn: { x: 80, y: 472 },
-      relay: { x: 880, y: 215, r: 22 },
-      sunSource: { x: 180, y: 0 },
+      name: "TUTORIAL ROOM",
+      tutorial: true,
+      spawn: { x: 110, y: 472 },
+      relay: { x: 800, y: 310, r: 24 },
+      sunSource: { x: 220, y: 0 },
       reflectors: [
-        { x: 260, y: 392, angle: 0.35, radius: 28 },
-        { x: 645, y: 272, angle: -0.25, radius: 28 },
+        { x: 470, y: 468, angle: -0.95, radius: 28 },
       ],
       platforms: [
-        // Ground platforms with trench gap
-        { x: 0, y: 520, w: 380, h: 80, type: "ground" },
-        { x: 490, y: 520, w: 510, h: 80, type: "ground" },
-        // Substation side boundary wall & divider
+        // Clean flat training room floor (no gaps)
+        { x: 0, y: 520, w: 1000, h: 80, type: "ground" },
+        // Substation side walls
         { x: 0, y: 0, w: 28, h: 520, type: "wall" },
         { x: 972, y: 0, w: 28, h: 520, type: "wall" },
-        { x: 640, y: 390, w: 26, h: 130, type: "wall" },
-        // Elevated metallic catwalks (reachable with jump height ~112px)
-        { x: 180, y: 430, w: 160, h: 20, type: "elevated" },
-        { x: 370, y: 365, w: 170, h: 20, type: "elevated" },
-        { x: 575, y: 310, w: 150, h: 20, type: "elevated" },
-        { x: 765, y: 255, w: 175, h: 20, type: "elevated" },
       ],
       pipes: [
-        { x1: 28, y1: 140, x2: 260, y2: 140, r: 8 },
-        { x1: 260, y1: 140, x2: 260, y2: 520, r: 7 },
-        { x1: 720, y1: 90, x2: 972, y2: 90, r: 8 },
-        { x1: 720, y1: 90, x2: 720, y2: 310, r: 6 },
+        { x1: 28, y1: 120, x2: 190, y2: 120, r: 7 },
+        { x1: 800, y1: 120, x2: 972, y2: 120, r: 7 },
+        { x1: 800, y1: 120, x2: 800, y2: 286, r: 6 },
       ],
       warningLights: [
-        { x: 372, y: 516 },
-        { x: 498, y: 516 },
-        { x: 653, y: 386 },
-        { x: 880, y: 251 },
+        { x: 110, y: 516 },
+        { x: 800, y: 282 },
       ],
       conduitStrips: [
-        { x: 28, y: 536, w: 340, h: 6, color: "#00e5ff" },
-        { x: 505, y: 536, w: 467, h: 6, color: "#2979ff" },
-        { x: 775, y: 278, w: 155, h: 4, color: "#9d4edd" },
+        { x: 28, y: 536, w: 944, h: 6, color: "#00e5ff" },
       ],
     },
     2: {
@@ -1141,6 +1129,32 @@
       // Draw custom futuristic player character
       Player.draw(ctx);
 
+      // Tutorial room guidance banner (Level 1)
+      if (level.tutorial) {
+        ctx.save();
+        ctx.textAlign = "center";
+        ctx.font = "600 14px 'Segoe UI', system-ui, sans-serif";
+        ctx.fillStyle = "rgba(234, 244, 255, 0.88)";
+        ctx.shadowColor = "#000000";
+        ctx.shadowBlur = 8;
+        if (!BeamSystem.allCharged) {
+          ctx.fillText(
+            "TUTORIAL: Walk to the reflector (A/D), press [E] or click it, then rotate (←/→ or Drag) to charge the receiver.",
+            CONFIG.WIDTH / 2,
+            78
+          );
+        } else {
+          ctx.fillStyle = "#00ffaa";
+          ctx.font = "700 18px 'Segoe UI', system-ui, sans-serif";
+          ctx.fillText(
+            "LEVEL 1 COMPLETE — PRESS [ENTER] FOR SECTOR 02",
+            CONFIG.WIDTH / 2,
+            84
+          );
+        }
+        ctx.restore();
+      }
+
       ctx.restore();
     },
 
@@ -1388,6 +1402,9 @@
         if (Input.isDown("KeyR")) {
           Player.reset();
           BeamSystem.loadLevel();
+        }
+        if (BeamSystem.allCharged && State.currentLevel === 1 && Input.wasPressed("Enter")) {
+          this.startGame(2);
         }
       }
 
