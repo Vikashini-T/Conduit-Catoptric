@@ -1962,6 +1962,7 @@
         instructions: document.getElementById("instructions-screen"),
         levelSelect: document.getElementById("level-select-screen"),
         complete: document.getElementById("complete-screen"),
+        lose: document.getElementById("lose-screen"),
         playing: document.getElementById("hud-screen"),
       };
       this.hudLevelLabel = document.getElementById("hud-level-label");
@@ -2009,6 +2010,14 @@
 
       document.getElementById("btn-complete-replay").addEventListener("click", () => {
         Game.startGame(State.currentLevel);
+      });
+
+      document.getElementById("btn-lose-retry").addEventListener("click", () => {
+        Game.startGame(State.currentLevel);
+      });
+
+      document.getElementById("btn-lose-menu").addEventListener("click", () => {
+        Game.setMode("menu");
       });
 
       document.getElementById("btn-complete-next").addEventListener("click", () => {
@@ -2180,13 +2189,22 @@
           VoltageSurges.loadLevel();
           return;
         }
-        if (State.lost) return;
+        if (State.lost) {
+          const loseTitle = document.getElementById("lose-title");
+          if (loseTitle) loseTitle.textContent = State.loseReason || "SYSTEM FAILURE";
+          this.setMode("lose");
+          return;
+        }
 
         if (State.timeLeft !== null && !BeamSystem.allCharged) {
           State.timeLeft = Math.max(0, State.timeLeft - dt);
           if (State.timeLeft === 0) {
             State.lost = true;
             State.loseReason = "TIME EXPIRED";
+            AudioEngine.fail();
+            const loseTitle = document.getElementById("lose-title");
+            if (loseTitle) loseTitle.textContent = State.loseReason;
+            this.setMode("lose");
             return;
           }
         }
