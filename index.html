@@ -8,9 +8,103 @@
 </head>
 <body>
   <main id="game-wrapper" aria-label="Plasma Conduit: Shadow Relay">
-    <canvas id="game-canvas" width="1000" height="600">
-      Your browser does not support the HTML5 Canvas element.
-    </canvas>
+    <div id="game-stage">
+      <canvas id="game-canvas" width="1000" height="600">
+        Your browser does not support the HTML5 Canvas element.
+      </canvas>
+
+      <div id="ui-layer">
+        <!-- Main Menu / Title Screen -->
+        <section id="menu-screen" class="screen active" aria-label="Main Menu">
+          <div class="substation-badge">
+            <span class="badge-dot"></span>
+            SUBSTATION RELAY // ONLINE
+          </div>
+
+          <h1 class="game-title">
+            <span class="title-primary">PLASMA CONDUIT</span>
+            <span class="title-secondary">SHADOW RELAY</span>
+          </h1>
+
+          <p class="game-subtitle">Align the Light. Escape the Shadow.</p>
+
+          <nav class="menu-buttons" aria-label="Game Menu">
+            <button id="btn-start" class="btn btn-primary" type="button">Start Game</button>
+            <button id="btn-instructions" class="btn" type="button">Instructions</button>
+            <button id="btn-levels" class="btn" type="button">Level Selection</button>
+          </nav>
+        </section>
+
+        <!-- Instructions Panel -->
+        <section id="instructions-screen" class="screen panel-screen" aria-label="Instructions">
+          <div class="panel">
+            <h2 class="panel-title">INSTRUCTIONS</h2>
+            <p class="panel-lead">Route plasma energy through the substation relays to break through the shadow containment.</p>
+
+            <div class="instructions-grid">
+              <div class="instruction-item">
+                <span class="key-badge">A / D</span> or <span class="key-badge">&larr; / &rarr;</span>
+                <p>Move across substation platforms</p>
+              </div>
+              <div class="instruction-item">
+                <span class="key-badge">W</span> / <span class="key-badge">Space</span>
+                <p>Jump between elevated conduits</p>
+              </div>
+              <div class="instruction-item">
+                <span class="key-badge">E</span>
+                <p>Align mirror &amp; relay nodes</p>
+              </div>
+              <div class="instruction-item">
+                <span class="key-badge">R</span>
+                <p>Reset current sector</p>
+              </div>
+            </div>
+
+            <div class="panel-actions">
+              <button id="btn-back-instructions" class="btn" type="button">Back to Menu</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Level Selection Panel -->
+        <section id="level-select-screen" class="screen panel-screen" aria-label="Level Selection">
+          <div class="panel">
+            <h2 class="panel-title">LEVEL SELECTION</h2>
+            <p class="panel-lead">Choose a substation sector to initiate the relay sequence.</p>
+
+            <div class="level-grid">
+              <button class="level-card" type="button" data-level="1">
+                <span class="level-num">01</span>
+                <span class="level-name">Relay Gate</span>
+                <span class="level-tag">Calibration</span>
+              </button>
+              <button class="level-card" type="button" data-level="2">
+                <span class="level-num">02</span>
+                <span class="level-name">Twin Conduit</span>
+                <span class="level-tag">Dual Beam</span>
+              </button>
+              <button class="level-card" type="button" data-level="3">
+                <span class="level-num">03</span>
+                <span class="level-name">Shadow Core</span>
+                <span class="level-tag">High Voltage</span>
+              </button>
+            </div>
+
+            <div class="panel-actions">
+              <button id="btn-back-levels" class="btn" type="button">Back to Menu</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Minimal In-Game HUD -->
+        <section id="hud-screen" class="screen hud-screen" aria-label="Game HUD">
+          <div class="hud-top">
+            <div class="hud-pill" id="hud-level-label">SECTOR 01 // RELAY GATE</div>
+            <button id="btn-hud-menu" class="btn btn-small" type="button">Menu</button>
+          </div>
+        </section>
+      </div>
+    </div>
   </main>
 
   <script src="game.js"></script>
