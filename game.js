@@ -178,6 +178,165 @@
     },
   };
 
+  // --------------------------------------------------------------------------
+  // 4c. Interactive Tutorial System (Level 1 - Phase 11)
+  // --------------------------------------------------------------------------
+  const Tutorial = {
+    step: 0,
+    stepTime: 0,
+    dismissed: false,
+    moved: false,
+    jumped: false,
+    selected: false,
+    rotated: false,
+
+    STEPS: [
+      {
+        title: "STEP 1 • MOVE",
+        text: "Press A / D or Left / Right arrows to move.",
+        hint: "Hint: Try walking right toward the reflector dish.",
+      },
+      {
+        title: "STEP 2 • JUMP",
+        text: "Press Spacebar to jump.",
+        hint: "Hint: Tap Space to activate your suit thrusters.",
+      },
+      {
+        title: "STEP 3 • REFLECTOR",
+        text: "Approach the reflector and press [E] or click it to select.",
+        hint: "Hint: You can also click directly on the glowing dish.",
+      },
+      {
+        title: "STEP 4 • ALIGN SUNLIGHT",
+        text: "Rotate with ←/→ or drag to reflect the sunbeam into the receiver.",
+        hint: "Hint: Aim the bright cyan beam straight at the pulsing target.",
+      },
+    ],
+
+    reset() {
+      this.step = 0;
+      this.stepTime = 0;
+      this.dismissed = false;
+      this.moved = false;
+      this.jumped = false;
+      this.selected = false;
+      this.rotated = false;
+    },
+
+    update(dt) {
+      const level = getActiveLevel();
+      if (!level.tutorial || this.dismissed) return;
+
+      if (Input.wasPressed("KeyX")) {
+        this.dismissed = true;
+        return;
+      }
+
+      this.stepTime += dt;
+
+      if (Math.abs(Player.vx) > 10) this.moved = true;
+      if (!Player.onGround) this.jumped = true;
+      if (BeamSystem.selectedIndex >= 0 || BeamSystem.draggingIndex >= 0) {
+        this.selected = true;
+      }
+      if (
+        this.selected &&
+        (BeamSystem.draggingIndex >= 0 ||
+          Input.isDown("ArrowLeft") ||
+          Input.isDown("ArrowRight") ||
+          Input.isDown("KeyQ"))
+      ) {
+        this.rotated = true;
+      }
+
+      if (this.step === 0 && this.moved) {
+        this.step = 1;
+        this.stepTime = 0;
+      } else if (this.step === 1 && this.jumped) {
+        this.step = 2;
+        this.stepTime = 0;
+      } else if (this.step === 2 && this.selected) {
+        this.step = 3;
+        this.stepTime = 0;
+      }
+    },
+
+    draw(ctx, time) {
+      const level = getActiveLevel();
+      if (!level.tutorial) return;
+
+      // Always highlight the solar receiver during step 3 until charged
+      if (!BeamSystem.allCharged && this.step >= 2 && level.relay) {
+        const pulse = 0.5 + 0.5 * Math.sin(time * 5);
+        ctx.save();
+        ctx.strokeStyle = "rgba(0, 229, 255, 0.85)";
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 6]);
+        ctx.beginPath();
+        ctx.arc(level.relay.x, level.relay.y, 38 + pulse * 6, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.font = "600 11px 'Segoe UI', system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#00e5ff";
+        ctx.fillText("SOLAR RECEIVER", level.relay.x, level.relay.y + 58);
+        ctx.restore();
+      }
+
+      // Level complete banner overrides tutorial box
+      if (BeamSystem.allCharged) {
+        ctx.save();
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#00ffaa";
+        ctx.shadowColor = "#000000";
+        ctx.shadowBlur = 8;
+        ctx.font = "700 18px 'Segoe UI', system-ui, sans-serif";
+        ctx.fillText(
+          "LEVEL 1 COMPLETE — PRESS [ENTER] FOR SECTOR 02",
+          CONFIG.WIDTH / 2,
+          84
+        );
+        ctx.restore();
+        return;
+      }
+
+      if (this.dismissed) return;
+
+      const current = this.STEPS[this.step];
+      if (!current) return;
+
+      const boxW = 540;
+      const boxH = this.stepTime > 6 ? 78 : 58;
+      const bx = (CONFIG.WIDTH - boxW) / 2;
+      const by = 56;
+
+      ctx.save();
+      ctx.fillStyle = "rgba(6, 13, 30, 0.88)";
+      ctx.strokeStyle = "rgba(0, 229, 255, 0.55)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(bx, by, boxW, boxH, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#00e5ff";
+      ctx.font = "700 11px 'Segoe UI', system-ui, sans-serif";
+      ctx.fillText(`${current.title}   •   [X] DISMISS`, CONFIG.WIDTH / 2, by + 18);
+
+      ctx.fillStyle = "#eef6ff";
+      ctx.font = "500 14px 'Segoe UI', system-ui, sans-serif";
+      ctx.fillText(current.text, CONFIG.WIDTH / 2, by + 40);
+
+      if (this.stepTime > 6) {
+        ctx.fillStyle = "#ffe082";
+        ctx.font = "500 12px 'Segoe UI', system-ui, sans-serif";
+        ctx.fillText(current.hint, CONFIG.WIDTH / 2, by + 62);
+      }
+      ctx.restore();
+    },
+  };
+
   function getActiveLevel() {
     return LEVEL_DATA[State.currentLevel] || LEVEL_DATA[1];
   }
@@ -1129,31 +1288,8 @@
       // Draw custom futuristic player character
       Player.draw(ctx);
 
-      // Tutorial room guidance banner (Level 1)
-      if (level.tutorial) {
-        ctx.save();
-        ctx.textAlign = "center";
-        ctx.font = "600 14px 'Segoe UI', system-ui, sans-serif";
-        ctx.fillStyle = "rgba(234, 244, 255, 0.88)";
-        ctx.shadowColor = "#000000";
-        ctx.shadowBlur = 8;
-        if (!BeamSystem.allCharged) {
-          ctx.fillText(
-            "TUTORIAL: Walk to the reflector (A/D), press [E] or click it, then rotate (←/→ or Drag) to charge the receiver.",
-            CONFIG.WIDTH / 2,
-            78
-          );
-        } else {
-          ctx.fillStyle = "#00ffaa";
-          ctx.font = "700 18px 'Segoe UI', system-ui, sans-serif";
-          ctx.fillText(
-            "LEVEL 1 COMPLETE — PRESS [ENTER] FOR SECTOR 02",
-            CONFIG.WIDTH / 2,
-            84
-          );
-        }
-        ctx.restore();
-      }
+      // Interactive tutorial guidance (Level 1)
+      Tutorial.draw(ctx, time);
 
       ctx.restore();
     },
@@ -1390,6 +1526,7 @@
       State.currentLevel = level;
       Player.reset();
       BeamSystem.loadLevel();
+      Tutorial.reset();
       this.setMode("playing");
     },
 
@@ -1399,9 +1536,11 @@
       if (State.mode === "playing") {
         Player.update(dt, getActiveLevel().platforms);
         BeamSystem.update(dt);
+        Tutorial.update(dt);
         if (Input.isDown("KeyR")) {
           Player.reset();
           BeamSystem.loadLevel();
+          Tutorial.reset();
         }
         if (BeamSystem.allCharged && State.currentLevel === 1 && Input.wasPressed("Enter")) {
           this.startGame(2);
