@@ -13,6 +13,13 @@
     HEIGHT: 600,
     MAX_DT: 0.05,
     GRID_SIZE: 40,
+    PHYSICS: {
+      GRAVITY: 1500,
+      MOVE_SPEED: 290,
+      JUMP_VELOCITY: -580,
+      PLAYER_WIDTH: 30,
+      PLAYER_HEIGHT: 48,
+    },
     LEVELS: [
       { id: 1, name: "RELAY GATE" },
       { id: 2, name: "TWIN CONDUIT" },
@@ -53,6 +60,15 @@
 
     init() {
       window.addEventListener("keydown", (event) => {
+        if (
+          event.code === "Space" ||
+          event.code === "ArrowLeft" ||
+          event.code === "ArrowRight" ||
+          event.code === "ArrowUp" ||
+          event.code === "ArrowDown"
+        ) {
+          event.preventDefault();
+        }
         this.keys.add(event.code);
       });
       window.addEventListener("keyup", (event) => {
@@ -69,7 +85,198 @@
   };
 
   // --------------------------------------------------------------------------
-  // 4. Environment & Effects Data
+  // 4. Platforms & Player Module (Phase 4)
+  // --------------------------------------------------------------------------
+  const LEVEL_PLATFORMS = [
+    // Main substation floor
+    { x: 0, y: 520, w: 1000, h: 80 },
+    // Elevated catwalk platforms for jumping & traversal
+    { x: 140, y: 420, w: 190, h: 20 },
+    { x: 405, y: 345, w: 190, h: 20 },
+    { x: 670, y: 420, w: 190, h: 20 },
+    { x: 670, y: 260, w: 170, h: 20 },
+  ];
+
+  const Player = {
+    x: 110,
+    y: 472,
+    w: CONFIG.PHYSICS.PLAYER_WIDTH,
+    h: CONFIG.PHYSICS.PLAYER_HEIGHT,
+    vx: 0,
+    vy: 0,
+    facing: 1,
+    onGround: false,
+    animState: "idle", // 'idle' | 'walk' | 'jump'
+    animTime: 0,
+
+    reset() {
+      this.x = 110;
+      this.y = 520 - this.h;
+      this.vx = 0;
+      this.vy = 0;
+      this.facing = 1;
+      this.onGround = true;
+      this.animState = "idle";
+      this.animTime = 0;
+    },
+
+    update(dt, platforms) {
+      const { GRAVITY, MOVE_SPEED, JUMP_VELOCITY } = CONFIG.PHYSICS;
+
+      // Horizontal input (A / Left Arrow, D / Right Arrow)
+      let moveDir = 0;
+      if (Input.isDown("KeyA") || Input.isDown("ArrowLeft")) moveDir -= 1;
+      if (Input.isDown("KeyD") || Input.isDown("ArrowRight")) moveDir += 1;
+
+      this.vx = moveDir * MOVE_SPEED;
+      if (moveDir !== 0) {
+        this.facing = moveDir;
+      }
+
+      // Jump input (Space)
+      if (Input.isDown("Space") && this.onGround) {
+        this.vy = JUMP_VELOCITY;
+        this.onGround = false;
+      }
+
+      // Apply gravity
+      this.vy += GRAVITY * dt;
+
+      // Move horizontally & resolve X collisions
+      this.x += this.vx * dt;
+      for (const p of platforms) {
+        if (this.intersects(p)) {
+          if (this.vx > 0) this.x = p.x - this.w;
+          else if (this.vx < 0) this.x = p.x + p.w;
+        }
+      }
+
+      // Keep inside horizontal game boundaries
+      if (this.x < 0) this.x = 0;
+      if (this.x + this.w > CONFIG.WIDTH) this.x = CONFIG.WIDTH - this.w;
+
+      // Move vertically & resolve Y collisions
+      this.y += this.vy * dt;
+      this.onGround = false;
+      for (const p of platforms) {
+        if (this.intersects(p)) {
+          if (this.vy > 0) {
+            this.y = p.y - this.h;
+            this.vy = 0;
+            this.onGround = true;
+          } else if (this.vy < 0) {
+            this.y = p.y + p.h;
+            this.vy = 0;
+          }
+        }
+      }
+
+      // Keep inside vertical game boundaries
+      if (this.y < 0) {
+        this.y = 0;
+        if (this.vy < 0) this.vy = 0;
+      }
+      if (this.y + this.h > CONFIG.HEIGHT) {
+        this.y = CONFIG.HEIGHT - this.h;
+        this.vy = 0;
+        this.onGround = true;
+      }
+
+      // Update animation state
+      this.animTime += dt;
+      if (!this.onGround) {
+        this.animState = "jump";
+      } else if (Math.abs(this.vx) > 5) {
+        this.animState = "walk";
+      } else {
+        this.animState = "idle";
+      }
+    },
+
+    intersects(rect) {
+      return (
+        this.x < rect.x + rect.w &&
+        this.x + this.w > rect.x &&
+        this.y < rect.y + rect.h &&
+        this.y + this.h > rect.y
+      );
+    },
+
+    draw(ctx) {
+      const cx = this.x + this.w / 2;
+      const idleBob = this.animState === "idle" ? Math.sin(this.animTime * 4) * 1.5 : 0;
+      const walkSwing = this.animState === "walk" ? Math.sin(this.animTime * 14) * 6 : 0;
+      const jumpTuck = this.animState === "jump" ? -3 : 0;
+
+      ctx.save();
+      ctx.translate(cx, this.y + idleBob);
+      ctx.scale(this.facing, 1);
+
+      // Soft cyan rim glow so player stands out from background
+      ctx.shadowColor = CONFIG.COLORS.cyan;
+      ctx.shadowBlur = 16;
+
+      // Jump thruster exhaust flame
+      if (this.animState === "jump") {
+        ctx.fillStyle = "#ffe082";
+        ctx.beginPath();
+        ctx.moveTo(-7, 42);
+        ctx.lineTo(0, 56 + Math.sin(this.animTime * 40) * 4);
+        ctx.lineTo(7, 42);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Legs
+      ctx.shadowBlur = 6;
+      ctx.fillStyle = "#0e2244";
+      ctx.fillRect(-10 - walkSwing * 0.5, 34 + jumpTuck, 8, 14);
+      ctx.fillRect(2 + walkSwing * 0.5, 34 - jumpTuck * 0.5, 8, 14);
+
+      // Glowing boots
+      ctx.fillStyle = CONFIG.COLORS.cyan;
+      ctx.fillRect(-10 - walkSwing * 0.5, 44 + jumpTuck, 8, 4);
+      ctx.fillRect(2 + walkSwing * 0.5, 44 - jumpTuck * 0.5, 8, 4);
+
+      // Torso armor (high-contrast bright cyan/white shell)
+      ctx.shadowBlur = 14;
+      ctx.fillStyle = "#d9fbff";
+      ctx.fillRect(-11, 16, 22, 20);
+      ctx.fillStyle = "#162d57";
+      ctx.fillRect(-8, 19, 16, 14);
+
+      // Chest plasma core
+      ctx.fillStyle = "#00e5ff";
+      ctx.beginPath();
+      ctx.arc(0, 26, 4, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Arms
+      ctx.shadowBlur = 4;
+      ctx.fillStyle = "#00e5ff";
+      ctx.fillRect(-14, 18 + walkSwing * 0.4, 4, 14);
+      ctx.fillRect(10, 18 - walkSwing * 0.4, 4, 14);
+
+      // Helmet
+      ctx.shadowBlur = 14;
+      ctx.fillStyle = "#eefaff";
+      ctx.beginPath();
+      ctx.roundRect(-10, 0, 20, 16, 5);
+      ctx.fill();
+
+      // Visor facing forward
+      ctx.shadowBlur = 8;
+      ctx.fillStyle = "#081226";
+      ctx.fillRect(-2, 4, 11, 7);
+      ctx.fillStyle = "#00e5ff";
+      ctx.fillRect(1, 6, 7, 3);
+
+      ctx.restore();
+    },
+  };
+
+  // --------------------------------------------------------------------------
+  // 5. Environment & Effects Data
   // --------------------------------------------------------------------------
   function initBackgroundEffects() {
     State.particles = Array.from({ length: 42 }, () => ({
@@ -315,44 +522,38 @@
 
     drawPlayingPlaceholder(time) {
       const { ctx } = this;
-      const { WIDTH, HEIGHT, COLORS } = CONFIG;
-      const level = CONFIG.LEVELS.find((l) => l.id === State.currentLevel) || CONFIG.LEVELS[0];
+      const { COLORS } = CONFIG;
       const pulse = 0.5 + 0.5 * Math.sin(time * 3);
 
-      // Platform floor
       ctx.save();
-      ctx.fillStyle = "#0b1733";
-      ctx.strokeStyle = COLORS.cyan;
-      ctx.lineWidth = 2;
-      ctx.shadowColor = COLORS.cyan;
-      ctx.shadowBlur = 14;
-      ctx.fillRect(100, 480, 800, 26);
-      ctx.strokeRect(100, 480, 800, 26);
 
-      // Relay beacon on right side
+      // Draw all substation platforms
+      for (const p of LEVEL_PLATFORMS) {
+        ctx.fillStyle = "#0b1733";
+        ctx.strokeStyle = COLORS.cyan;
+        ctx.lineWidth = 2;
+        ctx.shadowColor = COLORS.cyan;
+        ctx.shadowBlur = 10;
+        ctx.fillRect(p.x, p.y, p.w, p.h);
+        ctx.strokeRect(p.x, p.y, p.w, p.h);
+
+        // Inner highlight strip on top edge
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = "rgba(0, 229, 255, 0.25)";
+        ctx.fillRect(p.x + 2, p.y + 2, p.w - 4, 3);
+      }
+
+      // Solar relay beacon on upper right platform
       ctx.fillStyle = COLORS.purple;
       ctx.shadowColor = COLORS.purple;
       ctx.shadowBlur = 24;
       ctx.beginPath();
-      ctx.arc(780, 446, 18 + pulse * 3, 0, Math.PI * 2);
+      ctx.arc(755, 226, 16 + pulse * 3, 0, Math.PI * 2);
       ctx.fill();
 
-      // Player placeholder on left side
-      ctx.fillStyle = COLORS.cyan;
-      ctx.shadowColor = COLORS.cyan;
-      ctx.shadowBlur = 18;
-      ctx.fillRect(190, 428, 32, 52);
+      // Draw custom futuristic player character
+      Player.draw(ctx);
 
-      // Center status text
-      ctx.shadowBlur = 0;
-      ctx.textAlign = "center";
-      ctx.fillStyle = COLORS.textPrimary;
-      ctx.font = "600 22px 'Segoe UI', system-ui, sans-serif";
-      ctx.fillText(`SECTOR 0${level.id}: ${level.name}`, WIDTH / 2, HEIGHT / 2 - 20);
-
-      ctx.fillStyle = COLORS.textMuted;
-      ctx.font = "400 14px 'Segoe UI', system-ui, sans-serif";
-      ctx.fillText("Game initialized — ready for Phase 3 gameplay systems.", WIDTH / 2, HEIGHT / 2 + 12);
       ctx.restore();
     },
 
@@ -585,11 +786,19 @@
 
     startGame(level = 1) {
       State.currentLevel = level;
+      Player.reset();
       this.setMode("playing");
     },
 
     update(dt) {
       State.time += dt;
+
+      if (State.mode === "playing") {
+        Player.update(dt, LEVEL_PLATFORMS);
+        if (Input.isDown("KeyR")) {
+          Player.reset();
+        }
+      }
 
       // Drift ambient plasma particles upward
       for (const p of State.particles) {
