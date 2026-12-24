@@ -192,6 +192,9 @@
     relayCharged: false,
     beams: [], // [{ x1, y1, x2, y2, color }]
 
+    receivers: [], // [{ x, y, r, charge, hit, charged, pulseAnim }]
+    allCharged: false,
+
     loadLevel() {
       const level = getActiveLevel();
       this.reflectors = (level.reflectors || []).map((r) => ({
@@ -200,9 +203,21 @@
         angle: r.angle,
         radius: r.radius || 28,
       }));
+      this.receivers = [
+        {
+          x: level.relay.x,
+          y: level.relay.y,
+          r: level.relay.r || 22,
+          charge: 0,
+          hit: false,
+          charged: false,
+          pulseAnim: 0,
+        },
+      ];
       this.activeIndex = -1;
       this.draggingIndex = -1;
       this.relayCharged = false;
+      this.allCharged = false;
       this.beams = [];
     },
 
@@ -302,6 +317,9 @@
       // Trace sunbeam from fixed skylight source using vector reflection math
       this.beams = [];
       this.relayCharged = false;
+      for (const rec of this.receivers) {
+        rec.hit = false;
+      }
 
       if (!level.sunSource || this.reflectors.length === 0) return;
 
@@ -373,6 +391,7 @@
 
         if (hitType === "relay") {
           this.relayCharged = true;
+          if (this.receivers[0]) this.receivers[0].hit = true;
           break;
         }
         if (hitType === "reflector" && hitIndex >= 0) {
@@ -384,6 +403,27 @@
           break;
         }
       }
+
+      // Update solar receiver charging & activation animation
+      const chargeRate = 0.55; // ~1.8s to fully charge
+      const decayRate = 0.25;
+      let chargedCount = 0;
+      for (const rec of this.receivers) {
+        if (rec.hit && !rec.charged) {
+          rec.charge = Math.min(1, rec.charge + chargeRate * dt);
+          if (rec.charge >= 1) {
+            rec.charged = true;
+            rec.pulseAnim = 1; // Trigger activation shockwave
+          }
+        } else if (!rec.hit && !rec.charged) {
+          rec.charge = Math.max(0, rec.charge - decayRate * dt);
+        }
+        if (rec.pulseAnim > 0) {
+          rec.pulseAnim = Math.max(0, rec.pulseAnim - dt * 1.4);
+        }
+        if (rec.charged) chargedCount += 1;
+      }
+      this.allCharged = this.receivers.length > 0 && chargedCount === this.receivers.length;
     },
 
     draw(ctx, time) {
@@ -1002,29 +1042,56 @@
       // Draw sunbeams & parabolic reflectors
       BeamSystem.draw(ctx, time);
 
-      // Solar relay beacon (turns bright cyan-green when energized by sunbeam)
-      const relayColor = BeamSystem.relayCharged ? "#00ffaa" : COLORS.purple;
+      // Solar receivers with charging progress gauge & activation animation
       ctx.save();
-      ctx.fillStyle = relayColor;
-      ctx.shadowColor = relayColor;
-      ctx.shadowBlur = BeamSystem.relayCharged ? 34 : 24;
-      ctx.beginPath();
-      ctx.arc(level.relay.x, level.relay.y, 16 + pulse * 3, 0, Math.PI * 2);
-      ctx.fill();
+      for (const rec of BeamSystem.receivers) {
+        const isDone = rec.charged;
+        const baseColor = isDone ? "#00ffaa" : rec.hit ? "#00e5ff" : COLORS.purple;
 
-      // Ring & status label when energized
-      if (BeamSystem.relayCharged) {
-        ctx.strokeStyle = "#ffffff";
-        ctx.lineWidth = 2;
+        // Activation shockwave animation
+        if (rec.pulseAnim > 0) {
+          ctx.strokeStyle = `rgba(0, 255, 170, ${rec.pulseAnim})`;
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.arc(rec.x, rec.y, rec.r + (1 - rec.pulseAnim) * 52, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        // Core receiver sphere
+        ctx.fillStyle = baseColor;
+        ctx.shadowColor = baseColor;
+        ctx.shadowBlur = isDone ? 34 : 22;
         ctx.beginPath();
-        ctx.arc(level.relay.x, level.relay.y, 26 + pulse * 5, 0, Math.PI * 2);
-        ctx.stroke();
+        ctx.arc(rec.x, rec.y, 16 + pulse * 3, 0, Math.PI * 2);
+        ctx.fill();
 
-        ctx.shadowBlur = 10;
-        ctx.fillStyle = "#00ffaa";
+        // Charging progress ring
+        if (rec.charge > 0) {
+          ctx.shadowBlur = 10;
+          ctx.strokeStyle = isDone ? "#ffffff" : "#00e5ff";
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.arc(
+            rec.x,
+            rec.y,
+            26,
+            -Math.PI / 2,
+            -Math.PI / 2 + Math.PI * 2 * rec.charge
+          );
+          ctx.stroke();
+        }
+
+        // Status label
+        ctx.shadowBlur = 8;
         ctx.font = "700 12px 'Segoe UI', system-ui, sans-serif";
         ctx.textAlign = "center";
-        ctx.fillText("RELAY ALIGNED", level.relay.x, level.relay.y - 34);
+        if (isDone) {
+          ctx.fillStyle = "#00ffaa";
+          ctx.fillText("CHARGED • OBJECTIVE COMPLETE", rec.x, rec.y - 38);
+        } else if (rec.charge > 0) {
+          ctx.fillStyle = "#00e5ff";
+          ctx.fillText(`CHARGING ${Math.round(rec.charge * 100)}%`, rec.x, rec.y - 38);
+        }
       }
 
       // Draw custom futuristic player character
