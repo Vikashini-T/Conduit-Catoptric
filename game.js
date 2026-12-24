@@ -109,6 +109,113 @@
   };
 
   // --------------------------------------------------------------------------
+  // 2c. Procedural Web Audio & VFX Engine (Phase 17 - No external assets)
+  // --------------------------------------------------------------------------
+  const AudioEngine = {
+    ctx: null,
+    enabled: true,
+    ambientGain: null,
+    ambientStarted: false,
+    lastRotSfx: 0,
+
+    ensureContext() {
+      if (!this.enabled) return null;
+      try {
+        if (!this.ctx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return null;
+          this.ctx = new AC();
+        }
+        if (this.ctx.state === "suspended") {
+          this.ctx.resume();
+        }
+        return this.ctx;
+      } catch {
+        return null;
+      }
+    },
+
+    startAmbient() {
+      const ctx = this.ensureContext();
+      if (!ctx || this.ambientStarted) return;
+      this.ambientStarted = true;
+
+      const osc1 = ctx.createOscillator();
+      const osc2 = ctx.createOscillator();
+      const filter = ctx.createBiquadFilter();
+      const gain = ctx.createGain();
+
+      osc1.type = "sine";
+      osc1.frequency.value = 55;
+      osc2.type = "triangle";
+      osc2.frequency.value = 110.5;
+      filter.type = "lowpass";
+      filter.frequency.value = 260;
+      gain.gain.value = this.enabled ? 0.035 : 0;
+
+      osc1.connect(filter);
+      osc2.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+      osc1.start();
+      osc2.start();
+      this.ambientGain = gain;
+    },
+
+    toggle() {
+      this.enabled = !this.enabled;
+      if (this.ambientGain && this.ctx) {
+        this.ambientGain.gain.setTargetAtTime(
+          this.enabled ? 0.035 : 0,
+          this.ctx.currentTime,
+          0.1
+        );
+      }
+      if (this.enabled) this.startAmbient();
+      return this.enabled;
+    },
+
+    playTone(freq, duration, type = "sine", vol = 0.05) {
+      const ctx = this.ensureContext();
+      if (!ctx) return;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, ctx.currentTime);
+      gain.gain.setValueAtTime(vol, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + duration);
+    },
+
+    jump() {
+      this.playTone(320, 0.12, "sine", 0.045);
+      setTimeout(() => this.playTone(480, 0.08, "sine", 0.03), 40);
+    },
+
+    rotateTick(time) {
+      if (time - this.lastRotSfx < 0.09) return;
+      this.lastRotSfx = time;
+      this.playTone(620, 0.035, "triangle", 0.02);
+    },
+
+    receiverCharged() {
+      this.playTone(523.25, 0.18, "sine", 0.05);
+      setTimeout(() => this.playTone(659.25, 0.2, "sine", 0.05), 110);
+      setTimeout(() => this.playTone(783.99, 0.35, "sine", 0.06), 220);
+    },
+
+    fail() {
+      this.playTone(130, 0.35, "sawtooth", 0.07);
+      setTimeout(() => this.playTone(90, 0.4, "sawtooth", 0.06), 120);
+    },
+  };
+
+  let hitFlash = 0;
+
+  // --------------------------------------------------------------------------
   // 3. Input Module (Ready for Phase 3 gameplay controls)
   // --------------------------------------------------------------------------
   const Input = {
@@ -456,6 +563,8 @@
         if (hit) {
           State.lost = true;
           State.loseReason = "CAUGHT BY SHADOW";
+          hitFlash = 0.85;
+          AudioEngine.fail();
         }
       }
     },
@@ -577,6 +686,8 @@
             this.playTone(110, 0.35, "sawtooth", 0.08);
             State.lost = true;
             State.loseReason = "VOLTAGE SURGE SHOCK";
+            hitFlash = 0.85;
+            AudioEngine.fail();
           }
         }
       }
@@ -786,10 +897,19 @@
         const ref = this.reflectors[rotTarget];
         const rotSpeed = 1.9;
         if (this.selectedIndex >= 0) {
-          if (Input.isDown("ArrowLeft")) ref.angle -= rotSpeed * dt;
-          if (Input.isDown("ArrowRight")) ref.angle += rotSpeed * dt;
+          if (Input.isDown("ArrowLeft")) {
+            ref.angle -= rotSpeed * dt;
+            AudioEngine.rotateTick(State.time);
+          }
+          if (Input.isDown("ArrowRight")) {
+            ref.angle += rotSpeed * dt;
+            AudioEngine.rotateTick(State.time);
+          }
         }
-        if (Input.isDown("KeyQ")) ref.angle -= rotSpeed * dt;
+        if (Input.isDown("KeyQ")) {
+          ref.angle -= rotSpeed * dt;
+          AudioEngine.rotateTick(State.time);
+        }
       }
 
       // Trace sunbeam from fixed skylight source using vector reflection math
@@ -896,6 +1016,7 @@
           if (rec.charge >= 1) {
             rec.charged = true;
             rec.pulseAnim = 1; // Trigger activation shockwave
+            AudioEngine.receiverCharged();
           }
         } else if (!rec.hit && !rec.charged) {
           rec.charge = Math.max(0, rec.charge - decayRate * dt);
@@ -1046,6 +1167,7 @@
       if (Input.isDown("Space") && this.onGround) {
         this.vy = JUMP_VELOCITY;
         this.onGround = false;
+        AudioEngine.jump();
       }
 
       // Apply gravity
@@ -1553,6 +1675,20 @@
         ctx.arc(rec.x, rec.y, 16 + pulse * 3, 0, Math.PI * 2);
         ctx.fill();
 
+        // Orbiting glowing particles around active/charged receivers
+        if (rec.hit || isDone) {
+          const count = isDone ? 6 : 3;
+          ctx.fillStyle = isDone ? "#00ffaa" : "#00e5ff";
+          for (let p = 0; p < count; p += 1) {
+            const ang = time * 3.2 + (p * Math.PI * 2) / count;
+            const px = rec.x + Math.cos(ang) * 32;
+            const py = rec.y + Math.sin(ang) * 32;
+            ctx.beginPath();
+            ctx.arc(px, py, 2.5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+
         // Charging progress ring
         if (rec.charge > 0) {
           ctx.shadowBlur = 10;
@@ -1606,6 +1742,14 @@
         ctx.fillStyle = "#eaf4ff";
         ctx.font = "500 14px 'Segoe UI', system-ui, sans-serif";
         ctx.fillText("Click Pause / Resume to continue", CONFIG.WIDTH / 2, CONFIG.HEIGHT / 2 + 24);
+        ctx.restore();
+      }
+
+      // Brief hit flash VFX
+      if (hitFlash > 0) {
+        ctx.save();
+        ctx.fillStyle = `rgba(255, 64, 129, ${hitFlash * 0.45})`;
+        ctx.fillRect(0, 0, CONFIG.WIDTH, CONFIG.HEIGHT);
         ctx.restore();
       }
 
@@ -1847,6 +1991,11 @@
         Game.setMode("menu");
       });
 
+      document.getElementById("btn-hud-sound").addEventListener("click", () => {
+        const on = AudioEngine.toggle();
+        document.getElementById("btn-hud-sound").textContent = on ? "Sound: On" : "Sound: Off";
+      });
+
       document.getElementById("btn-hud-pause").addEventListener("click", () => {
         State.paused = !State.paused;
         document.getElementById("btn-hud-pause").textContent = State.paused ? "Resume" : "Pause";
@@ -2001,6 +2150,8 @@
       State.paused = false;
       State.lost = false;
       State.loseReason = "";
+      hitFlash = 0;
+      AudioEngine.startAmbient();
       State.timeLeft = getActiveLevel().timeLimit || null;
       const pauseBtn = document.getElementById("btn-hud-pause");
       if (pauseBtn) pauseBtn.textContent = "Pause";
@@ -2015,6 +2166,7 @@
     update(dt) {
       if (State.paused) return;
       State.time += dt;
+      if (hitFlash > 0) hitFlash = Math.max(0, hitFlash - dt * 2.5);
 
       if (State.mode === "playing") {
         if (Input.isDown("KeyR")) {
