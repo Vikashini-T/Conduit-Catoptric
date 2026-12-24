@@ -48,6 +48,7 @@
     time: 0,
     lastTimestamp: 0,
     running: false,
+    paused: false,
     lost: false,
     loseReason: "",
     timeLeft: null,
@@ -1590,6 +1591,24 @@
       // Draw trailing shadow hazard (Level 2+)
       ShadowHazard.draw(ctx, time);
 
+      // Pause overlay
+      if (State.paused) {
+        ctx.save();
+        ctx.fillStyle = "rgba(4, 8, 20, 0.65)";
+        ctx.fillRect(0, 0, CONFIG.WIDTH, CONFIG.HEIGHT);
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#00e5ff";
+        ctx.shadowColor = "#00e5ff";
+        ctx.shadowBlur = 18;
+        ctx.font = "800 32px 'Segoe UI', system-ui, sans-serif";
+        ctx.fillText("PAUSED", CONFIG.WIDTH / 2, CONFIG.HEIGHT / 2 - 8);
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = "#eaf4ff";
+        ctx.font = "500 14px 'Segoe UI', system-ui, sans-serif";
+        ctx.fillText("Click Pause / Resume to continue", CONFIG.WIDTH / 2, CONFIG.HEIGHT / 2 + 24);
+        ctx.restore();
+      }
+
       // Lose state banner
       if (State.lost) {
         ctx.save();
@@ -1828,7 +1847,14 @@
         Game.setMode("menu");
       });
 
+      document.getElementById("btn-hud-pause").addEventListener("click", () => {
+        State.paused = !State.paused;
+        document.getElementById("btn-hud-pause").textContent = State.paused ? "Resume" : "Pause";
+      });
+
       document.getElementById("btn-hud-menu").addEventListener("click", () => {
+        State.paused = false;
+        document.getElementById("btn-hud-pause").textContent = "Pause";
         Game.setMode("menu");
       });
 
@@ -1876,6 +1902,65 @@
       });
     },
 
+    updateHUD() {
+      if (State.mode !== "playing") return;
+      const level = getActiveLevel();
+      const objEl = document.getElementById("hud-objective");
+      const recEl = document.getElementById("hud-receivers");
+      const timerEl = document.getElementById("hud-timer");
+      const shadowEl = document.getElementById("hud-shadow");
+      const surgeEl = document.getElementById("hud-surge");
+
+      if (objEl) {
+        objEl.textContent = level.tutorial
+          ? "Charge 1 solar receiver"
+          : "Charge both receivers & evade hazards";
+      }
+      if (recEl) {
+        const done = BeamSystem.receivers.filter((r) => r.charged).length;
+        recEl.textContent = `RECEIVERS: ${done}/${BeamSystem.receivers.length}`;
+      }
+      if (timerEl) {
+        if (State.timeLeft !== null) {
+          timerEl.style.display = "inline-block";
+          timerEl.textContent = `TIME: ${Math.ceil(State.timeLeft)}s`;
+          timerEl.className = State.timeLeft < 15 ? "hud-pill hud-status danger" : "hud-pill";
+        } else {
+          timerEl.style.display = "none";
+        }
+      }
+      if (shadowEl) {
+        if (level.tutorial) {
+          shadowEl.textContent = "SHADOW: OFF";
+          shadowEl.className = "hud-pill hud-status";
+        } else {
+          shadowEl.textContent = ShadowHazard.active ? "SHADOW: TRACKING" : "SHADOW: ARMED";
+          shadowEl.className = ShadowHazard.active
+            ? "hud-pill hud-status purple"
+            : "hud-pill hud-status warn";
+        }
+      }
+      if (surgeEl) {
+        if (level.tutorial) {
+          surgeEl.textContent = "SURGE: OFF";
+          surgeEl.className = "hud-pill hud-status";
+        } else {
+          const anyActive = VoltageSurges.zones.some((z) => z.phase === "active");
+          const anyWarn = VoltageSurges.zones.some((z) => z.phase === "warning");
+          if (anyActive) {
+            surgeEl.textContent = "SURGE: ACTIVE";
+            surgeEl.className = "hud-pill hud-status danger";
+          } else if (anyWarn) {
+            surgeEl.textContent = "SURGE: WARNING";
+            surgeEl.className = "hud-pill hud-status warn";
+          } else {
+            surgeEl.textContent = "SURGE: SAFE";
+            surgeEl.className = "hud-pill hud-status";
+          }
+        }
+      }
+    },
+
     sync(mode) {
       Object.entries(this.screens).forEach(([key, el]) => {
         if (!el) return;
@@ -1913,9 +1998,12 @@
 
     startGame(level = 1) {
       State.currentLevel = level;
+      State.paused = false;
       State.lost = false;
       State.loseReason = "";
       State.timeLeft = getActiveLevel().timeLimit || null;
+      const pauseBtn = document.getElementById("btn-hud-pause");
+      if (pauseBtn) pauseBtn.textContent = "Pause";
       Player.reset();
       BeamSystem.loadLevel();
       Tutorial.reset();
@@ -1925,6 +2013,7 @@
     },
 
     update(dt) {
+      if (State.paused) return;
       State.time += dt;
 
       if (State.mode === "playing") {
@@ -1955,6 +2044,7 @@
         Tutorial.update(dt);
         ShadowHazard.update(State.time);
         VoltageSurges.update(dt);
+        UI.updateHUD();
         if (BeamSystem.allCharged) {
           Progress.completeLevel(State.currentLevel);
           UI.updateLevelCards();

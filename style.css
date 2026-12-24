@@ -441,9 +441,9 @@ body {
 
 /* HUD Screen */
 .hud-screen {
-  justify-content: flex-start;
+  justify-content: space-between;
   align-items: stretch;
-  padding: 16px 20px;
+  padding: 10px 14px;
   pointer-events: none;
 }
 
@@ -455,7 +455,15 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   width: 100%;
+  flex-wrap: wrap;
+}
+
+.hud-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .hud-top .btn {
@@ -463,13 +471,50 @@ body {
 }
 
 .hud-pill {
-  padding: 6px 14px;
-  font-size: 0.74rem;
+  padding: 5px 10px;
+  font-size: 0.68rem;
   font-weight: 600;
-  letter-spacing: 0.16em;
+  letter-spacing: 0.1em;
   color: var(--accent-cyan);
-  background: rgba(5, 11, 26, 0.78);
+  background: rgba(5, 11, 26, 0.82);
   border: 1px solid rgba(0, 229, 255, 0.35);
   border-radius: 4px;
-  box-shadow: 0 0 14px rgba(0, 229, 255, 0.14);
+  box-shadow: 0 0 12px rgba(0, 229, 255, 0.12);
+  white-space: nowrap;
+}
+
+.hud-objective {
+  color: #eaf4ff;
+  border-color: rgba(41, 121, 255, 0.35);
+}
+
+.hud-status.warn {
+  color: #ffe082;
+  border-color: rgba(255, 167, 38, 0.7);
+}
+
+.hud-status.danger {
+  color: #ff6e6e;
+  border-color: rgba(255, 82, 82, 0.85);
+}
+
+.hud-status.purple {
+  color: #e0aaff;
+  border-color: rgba(157, 78, 221, 0.7);
+}
+
+.hud-bottom {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+}
+
+.hud-controls {
+  padding: 4px 12px;
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+  color: rgba(220, 236, 255, 0.72);
+  background: rgba(5, 11, 26, 0.72);
+  border: 1px solid rgba(0, 229, 255, 0.22);
+  border-radius: 999px;
 }

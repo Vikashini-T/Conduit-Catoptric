@@ -134,11 +134,28 @@
           </div>
         </section>
 
-        <!-- Minimal In-Game HUD -->
+        <!-- In-Game HUD -->
         <section id="hud-screen" class="screen hud-screen" aria-label="Game HUD">
           <div class="hud-top">
-            <div class="hud-pill" id="hud-level-label">SECTOR 01 // RELAY GATE</div>
-            <button id="btn-hud-menu" class="btn btn-small" type="button">Menu</button>
+            <div class="hud-group">
+              <div class="hud-pill" id="hud-level-label">SECTOR 01 // TUTORIAL</div>
+              <div class="hud-pill hud-objective" id="hud-objective">Align sunbeam to charge receiver</div>
+            </div>
+
+            <div class="hud-group">
+              <div class="hud-pill" id="hud-receivers">RECEIVERS: 0/1</div>
+              <div class="hud-pill" id="hud-timer" style="display: none;">75s</div>
+              <div class="hud-pill hud-status" id="hud-shadow">SHADOW: OFF</div>
+              <div class="hud-pill hud-status" id="hud-surge">SURGE: SAFE</div>
+              <button id="btn-hud-pause" class="btn btn-small" type="button">Pause</button>
+              <button id="btn-hud-menu" class="btn btn-small" type="button">Menu</button>
+            </div>
+          </div>
+
+          <div class="hud-bottom">
+            <div class="hud-controls">
+              A/D Move &nbsp;•&nbsp; Space Jump &nbsp;•&nbsp; E / Click Select &nbsp;•&nbsp; ←/→ / Drag Rotate &nbsp;•&nbsp; R Reset
+            </div>
           </div>
         </section>
       </div>
