@@ -57,6 +57,7 @@
   // --------------------------------------------------------------------------
   const Input = {
     keys: new Set(),
+    justPressed: new Set(),
 
     init() {
       window.addEventListener("keydown", (event) => {
@@ -69,6 +70,9 @@
         ) {
           event.preventDefault();
         }
+        if (!this.keys.has(event.code)) {
+          this.justPressed.add(event.code);
+        }
         this.keys.add(event.code);
       });
       window.addEventListener("keyup", (event) => {
@@ -76,11 +80,20 @@
       });
       window.addEventListener("blur", () => {
         this.keys.clear();
+        this.justPressed.clear();
       });
     },
 
     isDown(code) {
       return this.keys.has(code);
+    },
+
+    wasPressed(code) {
+      return this.justPressed.has(code);
+    },
+
+    endFrame() {
+      this.justPressed.clear();
     },
   };
 
@@ -187,6 +200,7 @@
   const BeamSystem = {
     reflectors: [],
     activeIndex: -1,
+    selectedIndex: -1,
     draggingIndex: -1,
     hoveredIndex: -1,
     relayCharged: false,
@@ -215,6 +229,7 @@
         },
       ];
       this.activeIndex = -1;
+      this.selectedIndex = -1;
       this.draggingIndex = -1;
       this.relayCharged = false;
       this.allCharged = false;
@@ -236,13 +251,21 @@
       canvas.addEventListener("pointerdown", (e) => {
         if (State.mode !== "playing") return;
         const pos = getPos(e);
+        let hit = -1;
         for (let i = 0; i < this.reflectors.length; i += 1) {
           const ref = this.reflectors[i];
           if (Math.hypot(pos.x - ref.x, pos.y - ref.y) <= ref.radius + 18) {
-            this.draggingIndex = i;
-            ref.angle = Math.atan2(pos.y - ref.y, pos.x - ref.x);
+            hit = i;
             break;
           }
+        }
+        if (hit >= 0) {
+          this.selectedIndex = hit;
+          this.draggingIndex = hit;
+          const ref = this.reflectors[hit];
+          ref.angle = Math.atan2(pos.y - ref.y, pos.x - ref.x);
+        } else {
+          this.selectedIndex = -1;
         }
       });
 
@@ -306,12 +329,27 @@
         }
       }
 
-      // Keyboard rotation (Q = counter-clockwise, E = clockwise)
-      if (this.activeIndex >= 0) {
-        const ref = this.reflectors[this.activeIndex];
+      // Toggle reflector selection with E when player approaches
+      if (Input.wasPressed("KeyE")) {
+        if (this.selectedIndex >= 0 && this.selectedIndex === this.activeIndex) {
+          this.selectedIndex = -1;
+        } else if (this.activeIndex >= 0) {
+          this.selectedIndex = this.activeIndex;
+        } else {
+          this.selectedIndex = -1;
+        }
+      }
+
+      // Rotate selected reflector with Arrow keys (no conflict with A/D movement)
+      const rotTarget = this.selectedIndex >= 0 ? this.selectedIndex : this.activeIndex;
+      if (rotTarget >= 0) {
+        const ref = this.reflectors[rotTarget];
         const rotSpeed = 1.9;
+        if (this.selectedIndex >= 0) {
+          if (Input.isDown("ArrowLeft")) ref.angle -= rotSpeed * dt;
+          if (Input.isDown("ArrowRight")) ref.angle += rotSpeed * dt;
+        }
         if (Input.isDown("KeyQ")) ref.angle -= rotSpeed * dt;
-        if (Input.isDown("KeyE")) ref.angle += rotSpeed * dt;
       }
 
       // Trace sunbeam from fixed skylight source using vector reflection math
@@ -502,15 +540,20 @@
 
         ctx.restore();
 
-        // Helpful interaction label when near/hovering
-        if (isHighlighted) {
+        // Helpful interaction label when near/hovering/selected
+        const isSelected = i === this.selectedIndex;
+        if (isSelected || isHighlighted) {
           ctx.save();
           ctx.font = "600 11px 'Segoe UI', system-ui, sans-serif";
           ctx.textAlign = "center";
-          ctx.fillStyle = "#eafaff";
+          ctx.fillStyle = isSelected ? "#00ffaa" : "#eafaff";
           ctx.shadowColor = "#000000";
           ctx.shadowBlur = 6;
-          ctx.fillText("Q / E or DRAG", ref.x, ref.y - 34);
+          ctx.fillText(
+            isSelected ? "[←/→ or DRAG] ROTATE • [E] RELEASE" : "[E] or CLICK TO SELECT",
+            ref.x,
+            ref.y - 34
+          );
           ctx.restore();
         }
       }
@@ -544,10 +587,11 @@
     update(dt, platforms) {
       const { GRAVITY, MOVE_SPEED, JUMP_VELOCITY } = CONFIG.PHYSICS;
 
-      // Horizontal input (A / Left Arrow, D / Right Arrow)
+      // Horizontal input (A/D always move; ArrowLeft/Right move when no reflector is selected)
       let moveDir = 0;
-      if (Input.isDown("KeyA") || Input.isDown("ArrowLeft")) moveDir -= 1;
-      if (Input.isDown("KeyD") || Input.isDown("ArrowRight")) moveDir += 1;
+      const arrowsLocked = BeamSystem.selectedIndex >= 0;
+      if (Input.isDown("KeyA") || (!arrowsLocked && Input.isDown("ArrowLeft"))) moveDir -= 1;
+      if (Input.isDown("KeyD") || (!arrowsLocked && Input.isDown("ArrowRight"))) moveDir += 1;
 
       this.vx = moveDir * MOVE_SPEED;
       if (moveDir !== 0) {
@@ -1370,6 +1414,7 @@
 
       this.update(dt);
       Renderer.render(State);
+      Input.endFrame();
 
       requestAnimationFrame((ts) => this.loop(ts));
     },
