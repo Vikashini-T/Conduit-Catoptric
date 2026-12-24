@@ -85,20 +85,94 @@
   };
 
   // --------------------------------------------------------------------------
-  // 4. Platforms & Player Module (Phase 4)
+  // 4. Level Environments, Platforms & Player Module (Phase 5)
   // --------------------------------------------------------------------------
-  const LEVEL_PLATFORMS = [
-    // Main substation floor
-    { x: 0, y: 520, w: 1000, h: 80 },
-    // Elevated catwalk platforms for jumping & traversal
-    { x: 140, y: 420, w: 190, h: 20 },
-    { x: 405, y: 345, w: 190, h: 20 },
-    { x: 670, y: 420, w: 190, h: 20 },
-    { x: 670, y: 260, w: 170, h: 20 },
-  ];
+  const LEVEL_DATA = {
+    1: {
+      name: "RELAY GATE",
+      spawn: { x: 80, y: 472 },
+      relay: { x: 880, y: 215 },
+      platforms: [
+        // Ground platforms with trench gap
+        { x: 0, y: 520, w: 380, h: 80, type: "ground" },
+        { x: 490, y: 520, w: 510, h: 80, type: "ground" },
+        // Substation side boundary wall & divider
+        { x: 0, y: 0, w: 28, h: 520, type: "wall" },
+        { x: 972, y: 0, w: 28, h: 520, type: "wall" },
+        { x: 640, y: 390, w: 26, h: 130, type: "wall" },
+        // Elevated metallic catwalks (reachable with jump height ~112px)
+        { x: 180, y: 430, w: 160, h: 20, type: "elevated" },
+        { x: 370, y: 365, w: 170, h: 20, type: "elevated" },
+        { x: 575, y: 310, w: 150, h: 20, type: "elevated" },
+        { x: 765, y: 255, w: 175, h: 20, type: "elevated" },
+      ],
+      pipes: [
+        { x1: 28, y1: 140, x2: 260, y2: 140, r: 8 },
+        { x1: 260, y1: 140, x2: 260, y2: 520, r: 7 },
+        { x1: 720, y1: 90, x2: 972, y2: 90, r: 8 },
+        { x1: 720, y1: 90, x2: 720, y2: 310, r: 6 },
+      ],
+      warningLights: [
+        { x: 372, y: 516 },
+        { x: 498, y: 516 },
+        { x: 653, y: 386 },
+        { x: 880, y: 251 },
+      ],
+      conduitStrips: [
+        { x: 28, y: 536, w: 340, h: 6, color: "#00e5ff" },
+        { x: 505, y: 536, w: 467, h: 6, color: "#2979ff" },
+        { x: 775, y: 278, w: 155, h: 4, color: "#9d4edd" },
+      ],
+    },
+    2: {
+      name: "TWIN CONDUIT",
+      spawn: { x: 75, y: 472 },
+      relay: { x: 500, y: 155 },
+      platforms: [
+        // Ground platforms with two trench gaps
+        { x: 0, y: 520, w: 230, h: 80, type: "ground" },
+        { x: 340, y: 520, w: 320, h: 80, type: "ground" },
+        { x: 770, y: 520, w: 230, h: 80, type: "ground" },
+        // Outer walls & inner relay pillars
+        { x: 0, y: 0, w: 28, h: 520, type: "wall" },
+        { x: 972, y: 0, w: 28, h: 520, type: "wall" },
+        { x: 280, y: 340, w: 24, h: 100, type: "wall" },
+        { x: 696, y: 340, w: 24, h: 100, type: "wall" },
+        // Symmetric twin elevated catwalks
+        { x: 100, y: 425, w: 140, h: 20, type: "elevated" },
+        { x: 760, y: 425, w: 140, h: 20, type: "elevated" },
+        { x: 170, y: 330, w: 150, h: 20, type: "elevated" },
+        { x: 680, y: 330, w: 150, h: 20, type: "elevated" },
+        { x: 390, y: 265, w: 220, h: 20, type: "elevated" },
+        { x: 430, y: 195, w: 140, h: 18, type: "elevated" },
+      ],
+      pipes: [
+        { x1: 28, y1: 110, x2: 390, y2: 110, r: 7 },
+        { x1: 610, y1: 110, x2: 972, y2: 110, r: 7 },
+        { x1: 292, y1: 110, x2: 292, y2: 340, r: 6 },
+        { x1: 708, y1: 110, x2: 708, y2: 340, r: 6 },
+      ],
+      warningLights: [
+        { x: 222, y: 516 },
+        { x: 348, y: 516 },
+        { x: 652, y: 516 },
+        { x: 778, y: 516 },
+        { x: 500, y: 191 },
+      ],
+      conduitStrips: [
+        { x: 28, y: 536, w: 192, h: 6, color: "#00e5ff" },
+        { x: 352, y: 536, w: 296, h: 6, color: "#9d4edd" },
+        { x: 782, y: 536, w: 190, h: 6, color: "#00e5ff" },
+      ],
+    },
+  };
+
+  function getActiveLevel() {
+    return LEVEL_DATA[State.currentLevel] || LEVEL_DATA[1];
+  }
 
   const Player = {
-    x: 110,
+    x: 80,
     y: 472,
     w: CONFIG.PHYSICS.PLAYER_WIDTH,
     h: CONFIG.PHYSICS.PLAYER_HEIGHT,
@@ -110,8 +184,9 @@
     animTime: 0,
 
     reset() {
-      this.x = 110;
-      this.y = 520 - this.h;
+      const level = getActiveLevel();
+      this.x = level.spawn.x;
+      this.y = level.spawn.y;
       this.vx = 0;
       this.vy = 0;
       this.facing = 1;
@@ -176,10 +251,10 @@
         this.y = 0;
         if (this.vy < 0) this.vy = 0;
       }
-      if (this.y + this.h > CONFIG.HEIGHT) {
-        this.y = CONFIG.HEIGHT - this.h;
-        this.vy = 0;
-        this.onGround = true;
+      // Respawn if player falls into a trench gap
+      if (this.y > CONFIG.HEIGHT) {
+        this.reset();
+        return;
       }
 
       // Update animation state
@@ -520,35 +595,111 @@
       }
     },
 
+    drawEnvironment(level, time) {
+      const { ctx } = this;
+      const { COLORS } = CONFIG;
+      const blink = 0.45 + 0.55 * Math.abs(Math.sin(time * 4));
+
+      // Industrial electrical pipes behind platforms
+      ctx.save();
+      for (const pipe of level.pipes) {
+        ctx.strokeStyle = "#162642";
+        ctx.lineWidth = pipe.r * 2;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(pipe.x1, pipe.y1);
+        ctx.lineTo(pipe.x2, pipe.y2);
+        ctx.stroke();
+
+        // Metallic sheen highlight
+        ctx.strokeStyle = "rgba(110, 180, 255, 0.25)";
+        ctx.lineWidth = Math.max(2, pipe.r * 0.45);
+        ctx.beginPath();
+        ctx.moveTo(pipe.x1, pipe.y1 - 2);
+        ctx.lineTo(pipe.x2, pipe.y2 - 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Platforms & walls with metallic plating
+      for (const p of level.platforms) {
+        ctx.save();
+        const grad = ctx.createLinearGradient(p.x, p.y, p.x, p.y + p.h);
+        if (p.type === "wall") {
+          grad.addColorStop(0, "#10203d");
+          grad.addColorStop(1, "#070e1f");
+        } else {
+          grad.addColorStop(0, "#152a4f");
+          grad.addColorStop(1, "#091224");
+        }
+
+        ctx.fillStyle = grad;
+        ctx.fillRect(p.x, p.y, p.w, p.h);
+
+        // Cyan glowing border edge
+        ctx.strokeStyle = p.type === "wall" ? "rgba(41, 121, 255, 0.65)" : COLORS.cyan;
+        ctx.lineWidth = 2;
+        ctx.shadowColor = p.type === "wall" ? COLORS.blue : COLORS.cyan;
+        ctx.shadowBlur = p.type === "elevated" ? 10 : 6;
+        ctx.strokeRect(p.x, p.y, p.w, p.h);
+
+        // Metallic surface seams / rivets
+        ctx.shadowBlur = 0;
+        if (p.type === "elevated" || p.type === "ground") {
+          ctx.fillStyle = "rgba(0, 229, 255, 0.22)";
+          ctx.fillRect(p.x + 2, p.y + 2, p.w - 4, 3);
+
+          ctx.strokeStyle = "rgba(180, 220, 255, 0.12)";
+          ctx.lineWidth = 1;
+          for (let sx = p.x + 40; sx < p.x + p.w - 10; sx += 40) {
+            ctx.beginPath();
+            ctx.moveTo(sx, p.y + 3);
+            ctx.lineTo(sx, p.y + Math.min(p.h, 24));
+            ctx.stroke();
+          }
+        }
+        ctx.restore();
+      }
+
+      // Glowing energy conduit strips embedded in ground/platforms
+      ctx.save();
+      for (const strip of level.conduitStrips) {
+        ctx.fillStyle = strip.color;
+        ctx.shadowColor = strip.color;
+        ctx.shadowBlur = 12;
+        ctx.globalAlpha = 0.65 + 0.25 * Math.sin(time * 3);
+        ctx.fillRect(strip.x, strip.y, strip.w, strip.h);
+      }
+      ctx.restore();
+
+      // Pulsing amber/red warning lights near gaps and walls
+      ctx.save();
+      for (const light of level.warningLights) {
+        ctx.fillStyle = `rgba(255, 167, 38, ${blink})`;
+        ctx.shadowColor = "#ff9100";
+        ctx.shadowBlur = 14;
+        ctx.beginPath();
+        ctx.arc(light.x, light.y, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    },
+
     drawPlayingPlaceholder(time) {
       const { ctx } = this;
       const { COLORS } = CONFIG;
+      const level = getActiveLevel();
       const pulse = 0.5 + 0.5 * Math.sin(time * 3);
 
+      this.drawEnvironment(level, time);
+
+      // Solar relay beacon
       ctx.save();
-
-      // Draw all substation platforms
-      for (const p of LEVEL_PLATFORMS) {
-        ctx.fillStyle = "#0b1733";
-        ctx.strokeStyle = COLORS.cyan;
-        ctx.lineWidth = 2;
-        ctx.shadowColor = COLORS.cyan;
-        ctx.shadowBlur = 10;
-        ctx.fillRect(p.x, p.y, p.w, p.h);
-        ctx.strokeRect(p.x, p.y, p.w, p.h);
-
-        // Inner highlight strip on top edge
-        ctx.shadowBlur = 0;
-        ctx.fillStyle = "rgba(0, 229, 255, 0.25)";
-        ctx.fillRect(p.x + 2, p.y + 2, p.w - 4, 3);
-      }
-
-      // Solar relay beacon on upper right platform
       ctx.fillStyle = COLORS.purple;
       ctx.shadowColor = COLORS.purple;
       ctx.shadowBlur = 24;
       ctx.beginPath();
-      ctx.arc(755, 226, 16 + pulse * 3, 0, Math.PI * 2);
+      ctx.arc(level.relay.x, level.relay.y, 16 + pulse * 3, 0, Math.PI * 2);
       ctx.fill();
 
       // Draw custom futuristic player character
@@ -794,7 +945,7 @@
       State.time += dt;
 
       if (State.mode === "playing") {
-        Player.update(dt, LEVEL_PLATFORMS);
+        Player.update(dt, getActiveLevel().platforms);
         if (Input.isDown("KeyR")) {
           Player.reset();
         }
