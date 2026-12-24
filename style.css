@@ -358,6 +358,64 @@ body {
   justify-content: center;
 }
 
+/* Story / Introduction Screen */
+.story-screen {
+  justify-content: flex-end;
+  padding: 28px 34px 30px;
+}
+
+.story-card {
+  width: min(760px, 94%);
+  padding: 20px 26px 22px;
+  background: rgba(5, 10, 24, 0.86);
+  border: 1px solid rgba(0, 229, 255, 0.42);
+  border-radius: 8px;
+  backdrop-filter: blur(10px);
+  box-shadow:
+    0 0 36px rgba(0, 229, 255, 0.16),
+    0 0 48px rgba(157, 78, 221, 0.16),
+    0 18px 46px rgba(0, 0, 0, 0.8);
+  text-align: center;
+}
+
+.story-header {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.22em;
+  color: var(--accent-cyan);
+}
+
+.story-title {
+  font-size: 1.32rem;
+  margin-bottom: 10px;
+}
+
+.story-line {
+  font-size: 0.9rem;
+  line-height: 1.5;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
+
+.story-line strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.story-warning strong {
+  color: #d6a4ff;
+}
+
+.story-actions {
+  margin-top: 16px;
+  display: flex;
+  justify-content: center;
+}
+
 /* HUD Screen */
 .hud-screen {
   justify-content: flex-start;

@@ -356,12 +356,140 @@
       ctx.restore();
     },
 
+    drawStoryIllustration(time) {
+      const { ctx } = this;
+      const { WIDTH, HEIGHT, COLORS } = CONFIG;
+      const pulse = 0.5 + 0.5 * Math.sin(time * 2.6);
+      const flicker = 0.6 + 0.4 * Math.sin(time * 18);
+
+      ctx.save();
+
+      // Substation floor deck
+      ctx.fillStyle = "#081226";
+      ctx.fillRect(0, 320, WIDTH, 48);
+      ctx.strokeStyle = "rgba(0, 229, 255, 0.45)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, 320);
+      ctx.lineTo(WIDTH, 320);
+      ctx.stroke();
+
+      // Incoming sunbeam from upper-left skylight
+      const beamGrad = ctx.createLinearGradient(120, 0, 490, 260);
+      beamGrad.addColorStop(0, "rgba(255, 238, 160, 0.35)");
+      beamGrad.addColorStop(1, "rgba(0, 229, 255, 0.12)");
+      ctx.fillStyle = beamGrad;
+      ctx.beginPath();
+      ctx.moveTo(90, 0);
+      ctx.lineTo(155, 0);
+      ctx.lineTo(505, 255);
+      ctx.lineTo(475, 265);
+      ctx.closePath();
+      ctx.fill();
+
+      // Bright core beam to parabolic reflector
+      ctx.strokeStyle = "rgba(255, 244, 184, 0.9)";
+      ctx.shadowColor = "#ffe082";
+      ctx.shadowBlur = 18;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(122, 0);
+      ctx.lineTo(490, 258);
+      ctx.stroke();
+
+      // Redirected cyan plasma beam from reflector to solar receiver
+      ctx.strokeStyle = COLORS.cyan;
+      ctx.shadowColor = COLORS.cyan;
+      ctx.shadowBlur = 22;
+      ctx.lineWidth = 4 + pulse * 1.5;
+      ctx.beginPath();
+      ctx.moveTo(490, 258);
+      ctx.lineTo(800, 175);
+      ctx.stroke();
+
+      // Parabolic reflector dish assembly (center)
+      ctx.shadowBlur = 14;
+      ctx.strokeStyle = COLORS.cyan;
+      ctx.fillStyle = "#112244";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(490, 258, 36, Math.PI * 0.65, Math.PI * 1.45);
+      ctx.stroke();
+
+      // Reflector pedestal
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = "#0e1a36";
+      ctx.fillRect(482, 265, 16, 55);
+      ctx.fillRect(462, 310, 56, 10);
+
+      // Solar receiver tower (right)
+      ctx.fillStyle = "#0d1a35";
+      ctx.fillRect(780, 195, 40, 125);
+      ctx.strokeStyle = "rgba(0, 229, 255, 0.5)";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(780, 195, 40, 125);
+
+      ctx.fillStyle = COLORS.cyan;
+      ctx.shadowColor = COLORS.cyan;
+      ctx.shadowBlur = 24;
+      ctx.beginPath();
+      ctx.arc(800, 175, 20 + pulse * 3, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Player silhouette (left-center)
+      ctx.shadowColor = COLORS.cyan;
+      ctx.shadowBlur = 16;
+      ctx.fillStyle = "#1fe4ff";
+      ctx.fillRect(300, 266, 26, 54);
+      ctx.fillStyle = "#071022";
+      ctx.fillRect(305, 274, 16, 10);
+
+      // Trailing shadow entity mimicking player
+      ctx.shadowColor = COLORS.purple;
+      ctx.shadowBlur = 20;
+      ctx.fillStyle = `rgba(157, 78, 221, ${0.42 + pulse * 0.2})`;
+      ctx.fillRect(236, 266, 26, 54);
+      ctx.fillStyle = `rgba(90, 24, 154, ${0.55})`;
+      ctx.fillRect(194, 270, 22, 50);
+
+      // Voltage surge arcs on the far left pylon
+      ctx.strokeStyle = `rgba(41, 121, 255, ${flicker})`;
+      ctx.shadowColor = COLORS.blue;
+      ctx.shadowBlur = 14;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(145, 230);
+      ctx.lineTo(132 + Math.sin(time * 24) * 6, 258);
+      ctx.lineTo(154, 282);
+      ctx.lineTo(138, 315);
+      ctx.stroke();
+
+      // Top horizon fog separating illustration from HUD area
+      const topFade = ctx.createLinearGradient(0, 0, 0, 70);
+      topFade.addColorStop(0, "rgba(5, 8, 20, 0.75)");
+      topFade.addColorStop(1, "rgba(5, 8, 20, 0)");
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = topFade;
+      ctx.fillRect(0, 0, WIDTH, 70);
+
+      // Slight bottom vignette behind story card
+      const botFade = ctx.createLinearGradient(0, 320, 0, HEIGHT);
+      botFade.addColorStop(0, "rgba(5, 8, 20, 0.35)");
+      botFade.addColorStop(1, "rgba(5, 8, 20, 0.92)");
+      ctx.fillStyle = botFade;
+      ctx.fillRect(0, 320, WIDTH, HEIGHT - 320);
+
+      ctx.restore();
+    },
+
     render(state) {
       this.drawSubstationBackground(state.time);
       this.drawConduits(state.time);
       this.drawParticles();
 
-      if (state.mode === "playing") {
+      if (state.mode === "story") {
+        this.drawStoryIllustration(state.time);
+      } else if (state.mode === "playing") {
         this.drawPlayingPlaceholder(state.time);
       }
     },
@@ -377,6 +505,7 @@
     init() {
       this.screens = {
         menu: document.getElementById("menu-screen"),
+        story: document.getElementById("story-screen"),
         instructions: document.getElementById("instructions-screen"),
         levelSelect: document.getElementById("level-select-screen"),
         playing: document.getElementById("hud-screen"),
@@ -384,7 +513,11 @@
       this.hudLevelLabel = document.getElementById("hud-level-label");
 
       document.getElementById("btn-start").addEventListener("click", () => {
-        Game.startGame(State.currentLevel);
+        Game.setMode("story");
+      });
+
+      document.getElementById("btn-story-continue").addEventListener("click", () => {
+        Game.startGame(1);
       });
 
       document.getElementById("btn-instructions").addEventListener("click", () => {
