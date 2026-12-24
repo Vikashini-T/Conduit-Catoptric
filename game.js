@@ -49,6 +49,7 @@
     lastTimestamp: 0,
     running: false,
     lost: false,
+    loseReason: "",
     particles: [],
     conduits: [],
   };
@@ -139,6 +140,11 @@
       reflectors: [
         { x: 170, y: 387, angle: 0.25, radius: 28 },
         { x: 830, y: 387, angle: -2.4, radius: 28 },
+      ],
+      surges: [
+        { x: 356, y: 486, w: 120, h: 34, offset: 0 },
+        { x: 524, y: 486, w: 120, h: 34, offset: 2.2 },
+        { x: 420, y: 235, w: 160, h: 30, offset: 1.1 },
       ],
       platforms: [
         // Ground platforms with two trench gaps
@@ -389,6 +395,7 @@
 
         if (hit) {
           State.lost = true;
+          State.loseReason = "CAUGHT BY SHADOW";
         }
       }
     },
@@ -427,6 +434,138 @@
       ctx.strokeRect(-12, 16, 24, 30);
 
       ctx.restore();
+    },
+  };
+
+  // --------------------------------------------------------------------------
+  // 4e. Electrical Voltage Surge System (Phase 13 - Level 2+)
+  // --------------------------------------------------------------------------
+  const VoltageSurges = {
+    IDLE_DUR: 2.6,
+    WARN_DUR: 1.2,
+    ACTIVE_DUR: 1.3,
+    audioCtx: null,
+    zones: [],
+
+    loadLevel() {
+      const level = getActiveLevel();
+      this.zones = (level.surges || []).map((s) => ({
+        x: s.x,
+        y: s.y,
+        w: s.w,
+        h: s.h,
+        timer: s.offset || 0,
+        phase: "idle", // 'idle' | 'warning' | 'active'
+      }));
+    },
+
+    playTone(freq, duration, type = "sawtooth", gainVal = 0.05) {
+      try {
+        if (!this.audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return;
+          this.audioCtx = new AC();
+        }
+        if (this.audioCtx.state === "suspended") {
+          this.audioCtx.resume();
+        }
+        const osc = this.audioCtx.createOscillator();
+        const gain = this.audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, this.audioCtx.currentTime);
+        gain.gain.setValueAtTime(gainVal, this.audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, this.audioCtx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(this.audioCtx.destination);
+        osc.start();
+        osc.stop(this.audioCtx.currentTime + duration);
+      } catch {
+        // Ignore audio errors if browser blocks autoplay
+      }
+    },
+
+    update(dt) {
+      const level = getActiveLevel();
+      if (level.tutorial || this.zones.length === 0) return;
+
+      const cycle = this.IDLE_DUR + this.WARN_DUR + this.ACTIVE_DUR;
+
+      for (const z of this.zones) {
+        const prevPhase = z.phase;
+        z.timer = (z.timer + dt) % cycle;
+
+        if (z.timer < this.IDLE_DUR) {
+          z.phase = "idle";
+        } else if (z.timer < this.IDLE_DUR + this.WARN_DUR) {
+          z.phase = "warning";
+        } else {
+          z.phase = "active";
+        }
+
+        if (z.phase !== prevPhase) {
+          if (z.phase === "warning") this.playTone(440, 0.14, "triangle", 0.03);
+          if (z.phase === "active") this.playTone(180, 0.25, "sawtooth", 0.05);
+        }
+
+        if (z.phase === "active") {
+          const hit =
+            Player.x < z.x + z.w &&
+            Player.x + Player.w > z.x &&
+            Player.y < z.y + z.h &&
+            Player.y + Player.h > z.y;
+          if (hit) {
+            this.playTone(110, 0.35, "sawtooth", 0.08);
+            State.lost = true;
+            State.loseReason = "VOLTAGE SURGE SHOCK";
+          }
+        }
+      }
+    },
+
+    draw(ctx, time) {
+      if (getActiveLevel().tutorial) return;
+
+      for (const z of this.zones) {
+        ctx.save();
+        if (z.phase === "idle") {
+          ctx.strokeStyle = "rgba(0, 229, 255, 0.22)";
+          ctx.lineWidth = 1;
+          ctx.setLineDash([4, 4]);
+          ctx.strokeRect(z.x, z.y, z.w, z.h);
+          ctx.setLineDash([]);
+        } else if (z.phase === "warning") {
+          const blink = 0.35 + 0.55 * Math.abs(Math.sin(time * 14));
+          ctx.fillStyle = `rgba(255, 167, 38, ${blink * 0.28})`;
+          ctx.strokeStyle = `rgba(255, 167, 38, ${blink})`;
+          ctx.lineWidth = 2;
+          ctx.fillRect(z.x, z.y, z.w, z.h);
+          ctx.strokeRect(z.x, z.y, z.w, z.h);
+
+          ctx.fillStyle = "#ffe082";
+          ctx.font = "700 10px 'Segoe UI', system-ui, sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText("⚡ SURGE", z.x + z.w / 2, z.y - 6);
+        } else {
+          // Active electrical surge
+          ctx.fillStyle = "rgba(0, 229, 255, 0.35)";
+          ctx.fillRect(z.x, z.y, z.w, z.h);
+
+          ctx.strokeStyle = "#ffffff";
+          ctx.shadowColor = "#00e5ff";
+          ctx.shadowBlur = 18;
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          const steps = 6;
+          for (let i = 0; i <= steps; i += 1) {
+            const px = z.x + (z.w * i) / steps;
+            const py = z.y + z.h * 0.5 + Math.sin(time * 48 + i * 2.1) * (z.h * 0.38);
+            if (i === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
     },
   };
 
@@ -1378,6 +1517,9 @@
         }
       }
 
+      // Draw electrical voltage surge zones (Level 2+)
+      VoltageSurges.draw(ctx, time);
+
       // Draw custom futuristic player character
       Player.draw(ctx);
 
@@ -1394,7 +1536,7 @@
         ctx.shadowColor = "#9d4edd";
         ctx.shadowBlur = 18;
         ctx.font = "800 32px 'Segoe UI', system-ui, sans-serif";
-        ctx.fillText("CAUGHT BY SHADOW", CONFIG.WIDTH / 2, CONFIG.HEIGHT / 2 - 14);
+        ctx.fillText(State.loseReason || "CAUGHT BY SHADOW", CONFIG.WIDTH / 2, CONFIG.HEIGHT / 2 - 14);
         ctx.shadowBlur = 0;
         ctx.fillStyle = "#eaf4ff";
         ctx.font = "500 16px 'Segoe UI', system-ui, sans-serif";
@@ -1639,10 +1781,12 @@
     startGame(level = 1) {
       State.currentLevel = level;
       State.lost = false;
+      State.loseReason = "";
       Player.reset();
       BeamSystem.loadLevel();
       Tutorial.reset();
       ShadowHazard.reset();
+      VoltageSurges.loadLevel();
       this.setMode("playing");
     },
 
@@ -1652,10 +1796,12 @@
       if (State.mode === "playing") {
         if (Input.isDown("KeyR")) {
           State.lost = false;
+          State.loseReason = "";
           Player.reset();
           BeamSystem.loadLevel();
           Tutorial.reset();
           ShadowHazard.reset();
+          VoltageSurges.loadLevel();
           return;
         }
         if (State.lost) return;
@@ -1664,6 +1810,7 @@
         BeamSystem.update(dt);
         Tutorial.update(dt);
         ShadowHazard.update(State.time);
+        VoltageSurges.update(dt);
         if (BeamSystem.allCharged && State.currentLevel === 1 && Input.wasPressed("Enter")) {
           this.startGame(2);
         }
