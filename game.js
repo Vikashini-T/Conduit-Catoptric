@@ -56,6 +56,58 @@
   };
 
   // --------------------------------------------------------------------------
+  // 2b. Progression & Persistence (Phase 15 - localStorage)
+  // --------------------------------------------------------------------------
+  const Progress = {
+    STORAGE_KEY: "plasma_conduit_progress_v1",
+    unlocked: [1],
+    completed: [],
+
+    load() {
+      try {
+        const raw = localStorage.getItem(this.STORAGE_KEY);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed.unlocked)) this.unlocked = parsed.unlocked;
+        if (Array.isArray(parsed.completed)) this.completed = parsed.completed;
+        if (!this.unlocked.includes(1)) this.unlocked.push(1);
+      } catch {
+        // Ignore storage errors
+      }
+    },
+
+    save() {
+      try {
+        localStorage.setItem(
+          this.STORAGE_KEY,
+          JSON.stringify({ unlocked: this.unlocked, completed: this.completed })
+        );
+      } catch {
+        // Ignore storage errors
+      }
+    },
+
+    isUnlocked(level) {
+      return this.unlocked.includes(level);
+    },
+
+    isCompleted(level) {
+      return this.completed.includes(level);
+    },
+
+    completeLevel(level) {
+      if (!this.completed.includes(level)) {
+        this.completed.push(level);
+      }
+      const next = level + 1;
+      if (next <= 3 && !this.unlocked.includes(next)) {
+        this.unlocked.push(next);
+      }
+      this.save();
+    },
+  };
+
+  // --------------------------------------------------------------------------
   // 3. Input Module (Ready for Phase 3 gameplay controls)
   // --------------------------------------------------------------------------
   const Input = {
@@ -1746,6 +1798,7 @@
         story: document.getElementById("story-screen"),
         instructions: document.getElementById("instructions-screen"),
         levelSelect: document.getElementById("level-select-screen"),
+        complete: document.getElementById("complete-screen"),
         playing: document.getElementById("hud-screen"),
       };
       this.hudLevelLabel = document.getElementById("hud-level-label");
@@ -1763,6 +1816,7 @@
       });
 
       document.getElementById("btn-levels").addEventListener("click", () => {
+        this.updateLevelCards();
         Game.setMode("levelSelect");
       });
 
@@ -1778,14 +1832,48 @@
         Game.setMode("menu");
       });
 
+      document.getElementById("btn-complete-replay").addEventListener("click", () => {
+        Game.startGame(State.currentLevel);
+      });
+
+      document.getElementById("btn-complete-next").addEventListener("click", () => {
+        if (State.currentLevel < 2) {
+          Game.startGame(State.currentLevel + 1);
+        } else {
+          this.updateLevelCards();
+          Game.setMode("levelSelect");
+        }
+      });
+
       document.querySelectorAll(".level-card").forEach((card) => {
         card.addEventListener("click", () => {
           const levelNum = Number(card.dataset.level) || 1;
+          if (!Progress.isUnlocked(levelNum)) return;
           Game.startGame(levelNum);
         });
       });
 
+      this.updateLevelCards();
       this.sync(State.mode);
+    },
+
+    updateLevelCards() {
+      document.querySelectorAll(".level-card").forEach((card) => {
+        const levelNum = Number(card.dataset.level) || 1;
+        const unlocked = Progress.isUnlocked(levelNum);
+        const completed = Progress.isCompleted(levelNum);
+        const tagEl = card.querySelector(".level-tag");
+
+        card.classList.toggle("locked", !unlocked);
+        card.classList.toggle("completed", completed);
+        card.disabled = !unlocked;
+
+        if (tagEl) {
+          if (!unlocked) tagEl.textContent = "LOCKED";
+          else if (completed) tagEl.textContent = "COMPLETED";
+          else tagEl.textContent = "UNLOCKED";
+        }
+      });
     },
 
     sync(mode) {
@@ -1806,6 +1894,7 @@
   // --------------------------------------------------------------------------
   const Game = {
     init() {
+      Progress.load();
       Renderer.init("game-canvas");
       Input.init();
       BeamSystem.initPointer();
@@ -1866,10 +1955,16 @@
         Tutorial.update(dt);
         ShadowHazard.update(State.time);
         VoltageSurges.update(dt);
-        if (BeamSystem.allCharged && State.currentLevel === 1 && Input.wasPressed("Enter")) {
-          this.startGame(2);
-        } else if (BeamSystem.allCharged && State.currentLevel === 2 && Input.wasPressed("Enter")) {
-          this.setMode("menu");
+        if (BeamSystem.allCharged) {
+          Progress.completeLevel(State.currentLevel);
+          UI.updateLevelCards();
+          const titleEl = document.getElementById("complete-title");
+          const nextBtn = document.getElementById("btn-complete-next");
+          if (titleEl) titleEl.textContent = `SECTOR 0${State.currentLevel} COMPLETE`;
+          if (nextBtn) {
+            nextBtn.textContent = State.currentLevel < 2 ? "Continue" : "Level Select";
+          }
+          this.setMode("complete");
         }
       }
 

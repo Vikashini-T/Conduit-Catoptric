@@ -356,6 +356,29 @@ body {
 .panel-actions {
   display: flex;
   justify-content: center;
+  gap: 12px;
+}
+
+.level-card.locked {
+  opacity: 0.45;
+  cursor: not-allowed;
+  border-color: rgba(140, 160, 190, 0.3);
+}
+
+.level-card.locked:hover {
+  transform: none;
+  box-shadow: none;
+  border-color: rgba(140, 160, 190, 0.3);
+  background: rgba(12, 22, 48, 0.78);
+}
+
+.level-card.completed {
+  border-color: rgba(0, 255, 170, 0.65);
+  box-shadow: 0 0 18px rgba(0, 255, 170, 0.16);
+}
+
+.level-card.completed .level-tag {
+  color: #00ffaa;
 }
 
 /* Story / Introduction Screen */
